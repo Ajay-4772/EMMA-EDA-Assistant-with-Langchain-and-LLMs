@@ -22,24 +22,24 @@ export default function DataTable({ rows, maxHeight = "max-h-72" }: { rows: Reco
   if (!rows.length) return null;
 
   return (
-    <div className={`mt-3 overflow-auto rounded-2xl border border-claude-border/80 bg-white/80 backdrop-blur-sm ${maxHeight}`}>
-      <table className="min-w-full divide-y divide-claude-border/70 text-xs">
-        <thead className="sticky top-0 bg-[#f6f4ee]/95 backdrop-blur-sm">
+    <div className={`mt-3 overflow-auto rounded-xl border border-neutral-200 bg-white ${maxHeight}`}>
+      <table className="min-w-full divide-y divide-neutral-200 text-xs">
+        <thead className="sticky top-0 bg-neutral-50">
           {table.getHeaderGroups().map((hg) => (
             <tr key={hg.id}>
               {hg.headers.map((header) => (
-                <th key={header.id} className="whitespace-nowrap px-3.5 py-2.5 text-left font-medium text-claude-muted">
+                <th key={header.id} className="whitespace-nowrap px-3.5 py-2 text-left font-medium text-neutral-600">
                   {flexRender(header.column.columnDef.header, header.getContext())}
                 </th>
               ))}
             </tr>
           ))}
         </thead>
-        <tbody className="divide-y divide-claude-border/50">
+        <tbody className="divide-y divide-neutral-100">
           {table.getRowModel().rows.map((row) => (
-            <tr key={row.id} className="transition-colors hover:bg-[#faf8f3]">
+            <tr key={row.id} className="hover:bg-neutral-50">
               {row.getVisibleCells().map((cell) => (
-                <td key={cell.id} className="whitespace-nowrap px-3.5 py-2 text-claude-ink/90">
+                <td key={cell.id} className="whitespace-nowrap px-3.5 py-2 text-neutral-800">
                   {flexRender(cell.column.columnDef.cell, cell.getContext())}
                 </td>
               ))}

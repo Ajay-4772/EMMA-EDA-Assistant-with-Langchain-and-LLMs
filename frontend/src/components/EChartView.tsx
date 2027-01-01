@@ -43,23 +43,23 @@ export default function EChartView({ spec }: { spec: ChartSpec }) {
             type: "scatter",
             data: spec.data.map((d) => [Number(d[spec.x]) || 0, Number(d[spec.y]) || 0]),
             symbolSize: 8,
-            itemStyle: { color: "#d97757" },
+            itemStyle: { color: "#000000" },
           },
         ],
       };
     } else {
       option = {
-        title: { text: spec.title, left: "center", textStyle: { fontSize: 14, fontWeight: 500, color: "#1f1e1b" } },
+        title: { text: spec.title, left: "center", textStyle: { fontSize: 14, fontWeight: 600, color: "#000000" } },
         tooltip: { trigger: "axis" },
         grid: { left: 56, right: 24, top: 48, bottom: 56 },
-        xAxis: { type: "category", data: categories, axisLabel: { rotate: categories.length > 8 ? 30 : 0, color: "#6b685f" } },
-        yAxis: { type: "value", axisLabel: { color: "#6b685f" } },
+        xAxis: { type: "category", data: categories, axisLabel: { rotate: categories.length > 8 ? 30 : 0, color: "#525252" } },
+        yAxis: { type: "value", axisLabel: { color: "#525252" } },
         series: [
           {
             type: spec.type === "line" ? "line" : "bar",
             smooth: spec.type === "line",
             data: values,
-            itemStyle: { color: "#d97757", borderRadius: spec.type === "bar" || spec.type === "histogram" ? [8, 8, 0, 0] : 0 },
+            itemStyle: { color: "#000000", borderRadius: spec.type === "bar" || spec.type === "histogram" ? [6, 6, 0, 0] : 0 },
           },
         ],
       };
@@ -76,7 +76,7 @@ export default function EChartView({ spec }: { spec: ChartSpec }) {
   }, [spec]);
 
   return (
-    <div className="mt-4 rounded-2xl border border-claude-border/80 bg-white/85 p-3 backdrop-blur-sm">
+    <div className="mt-3 rounded-xl border border-neutral-200 bg-white p-3">
       <div ref={containerRef} className="h-[340px] w-full" />
     </div>
   );

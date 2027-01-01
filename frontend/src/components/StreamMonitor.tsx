@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Activity, AlertTriangle, MessageSquarePlus, Plus, RefreshCw } from "lucide-react";
+import { MessageSquarePlus, Plus, RefreshCw } from "lucide-react";
 import { API_BASE, api } from "@/lib/api";
 import type { StreamSource, StreamStats } from "@/types";
 
@@ -52,37 +52,35 @@ export default function StreamMonitor({ workspaceId, streams, onStreamCreated, o
   }, [activeStream?.id]);
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-5 overflow-y-auto p-6 sm:p-8">
-      <div className="glass-card animate-fade-up flex flex-wrap items-center justify-between gap-4 rounded-[24px] p-5">
+    <div className="mx-auto w-full max-w-5xl space-y-5 overflow-y-auto p-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-neutral-200 bg-white p-5">
         <div>
-          <h2 className="flex items-center gap-2 font-serif text-2xl font-medium text-claude-ink">
-            <Activity className="h-5 w-5 text-emerald-700" /> Live Streaming Monitor
-          </h2>
-          <p className="mt-0.5 text-xs text-claude-muted">
-            Zero-cost webhook ingestion into DuckDB rolling windows · SSE feed · z-score anomaly alerts
+          <h2 className="text-lg font-semibold text-black">Live Streams</h2>
+          <p className="mt-0.5 text-xs text-neutral-500">
+            Webhook ingest → DuckDB rolling windows + SSE + anomaly alerts
           </p>
         </div>
 
         <form onSubmit={createStream} className="flex items-center gap-2">
           <input
-            placeholder="New stream name…"
+            placeholder="Stream name..."
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="rounded-full border border-claude-border bg-white/80 px-4 py-1.5 text-xs outline-none focus:border-claude-accent/60"
+            className="rounded-lg border border-neutral-300 px-3 py-1.5 text-xs outline-none focus:border-black"
           />
           <button
             type="submit"
             disabled={creating || !name.trim()}
-            className="btn-morph inline-flex items-center gap-1 rounded-full bg-claude-ink px-4 py-1.5 text-xs font-medium text-[#fcfbf8] hover:bg-[#32302b] disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-lg bg-black px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-800 disabled:opacity-40"
           >
-            <Plus className="h-3.5 w-3.5" /> Create Stream
+            <Plus className="h-3.5 w-3.5" /> Create
           </button>
         </form>
       </div>
 
       {streams.length === 0 ? (
-        <div className="glass-card animate-fade-up rounded-[24px] border border-dashed border-claude-border p-10 text-center text-xs text-claude-muted">
-          Create a stream above to get a free webhook ingest endpoint. No Kafka cluster required.
+        <div className="rounded-xl border border-dashed border-neutral-300 bg-white p-8 text-center text-xs text-neutral-500">
+          Create a stream above to get a webhook ingest endpoint.
         </div>
       ) : (
         <>
@@ -92,10 +90,10 @@ export default function StreamMonitor({ workspaceId, streams, onStreamCreated, o
                 key={s.id}
                 type="button"
                 onClick={() => setActiveId(s.id)}
-                className={`btn-morph rounded-full border px-3.5 py-1.5 text-xs font-medium ${
+                className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
                   activeStream?.id === s.id
-                    ? "border-claude-ink bg-claude-ink text-[#fcfbf8]"
-                    : "border-claude-border bg-white/75 text-claude-ink hover:bg-white"
+                    ? "border-black bg-black text-white"
+                    : "border-neutral-200 bg-white text-neutral-700 hover:border-black"
                 }`}
               >
                 {s.name} ({s.event_count})
@@ -105,18 +103,18 @@ export default function StreamMonitor({ workspaceId, streams, onStreamCreated, o
 
           {activeStream && (
             <div className="space-y-4">
-              <div className="glass-card animate-fade-up rounded-[24px] p-5">
+              <div className="rounded-xl border border-neutral-200 bg-white p-4">
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="font-serif text-sm font-medium text-claude-ink">Webhook Ingest Command (curl)</span>
+                  <span className="text-xs font-semibold text-black">Webhook Ingest (curl)</span>
                   <button
                     type="button"
                     onClick={() => loadStats(activeStream.id)}
-                    className="btn-morph inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs text-claude-muted hover:bg-white hover:text-claude-ink"
+                    className="inline-flex items-center gap-1 text-xs text-neutral-500 hover:text-black"
                   >
                     <RefreshCw className="h-3.5 w-3.5" /> Refresh
                   </button>
                 </div>
-                <pre className="overflow-x-auto rounded-2xl bg-[#1f1e1b] p-3.5 font-mono text-[11px] leading-relaxed text-[#f2efe8]">
+                <pre className="overflow-x-auto rounded-lg bg-black p-3 font-mono text-[11px] text-white">
 {`curl -X POST "${API_BASE}/streams/${activeStream.id}/ingest" \\
   -H "Content-Type: application/json" \\
   -H "X-Stream-Token: ${activeStream.ingest_token}" \\
@@ -128,17 +126,15 @@ export default function StreamMonitor({ workspaceId, streams, onStreamCreated, o
                 <>
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                     <MetricCard label="Events (60m)" value={stats.event_count.toLocaleString()} />
-                    <MetricCard label="Avg Value" value={stats.avg_value ?? "—"} />
+                    <MetricCard label="Average" value={stats.avg_value ?? "—"} />
                     <MetricCard label="Min / Max" value={stats.min_value !== null ? `${stats.min_value} / ${stats.max_value}` : "—"} />
-                    <MetricCard label="Anomalies (|z|≥2.5)" value={String(stats.anomalies.length)} accent={stats.anomalies.length > 0} />
+                    <MetricCard label="Anomalies" value={String(stats.anomalies.length)} accent={stats.anomalies.length > 0} />
                   </div>
 
                   {stats.anomalies.length > 0 && (
-                    <div className="animate-fade-up rounded-[24px] border border-rose-200/80 bg-rose-50/75 p-5 text-xs text-rose-900 backdrop-blur-md">
+                    <div className="rounded-xl border border-black bg-neutral-50 p-4 text-xs">
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 font-serif text-base font-medium">
-                          <AlertTriangle className="h-4 w-4 text-rose-700" /> Anomaly Alerts Detected
-                        </div>
+                        <span className="font-semibold text-black">Anomaly Alerts (|z|≥2.5)</span>
                         <button
                           type="button"
                           onClick={() => {
@@ -150,12 +146,12 @@ export default function StreamMonitor({ workspaceId, streams, onStreamCreated, o
                               `Help me diagnose root causes, assess business risk, and list immediate verification checks.`;
                             onInvestigate(prompt);
                           }}
-                          className="btn-morph inline-flex items-center gap-1.5 rounded-full bg-rose-700 px-3.5 py-1.5 text-[11px] font-medium text-white hover:bg-rose-800"
+                          className="inline-flex items-center gap-1 rounded-lg bg-black px-3 py-1 text-[11px] font-medium text-white hover:bg-neutral-800"
                         >
                           <MessageSquarePlus className="h-3.5 w-3.5" /> Investigate in Chat
                         </button>
                       </div>
-                      <ul className="space-y-1 font-mono">
+                      <ul className="space-y-1 font-mono text-neutral-800">
                         {stats.anomalies.map((a, i) => (
                           <li key={i}>{a.event_ts} — {a.metric}={a.value} (z={a.z_score})</li>
                         ))}
@@ -163,17 +159,17 @@ export default function StreamMonitor({ workspaceId, streams, onStreamCreated, o
                     </div>
                   )}
 
-                  <div className="glass-card animate-fade-up rounded-[24px] p-5">
-                    <h3 className="mb-2.5 font-serif text-base font-medium text-claude-ink">Recent Events</h3>
+                  <div className="rounded-xl border border-neutral-200 bg-white p-4">
+                    <h3 className="mb-2 text-xs font-semibold text-black">Recent Events</h3>
                     {stats.recent_events.length === 0 ? (
-                      <p className="text-xs text-claude-muted">Waiting for incoming events…</p>
+                      <p className="text-xs text-neutral-500">Waiting for events...</p>
                     ) : (
-                      <div className="max-h-60 divide-y divide-claude-border/60 overflow-y-auto text-xs">
+                      <div className="max-h-60 divide-y divide-neutral-100 overflow-y-auto text-xs">
                         {stats.recent_events.map((ev, i) => (
                           <div key={i} className="flex items-center justify-between py-2 font-mono">
-                            <span className="text-claude-muted">{ev.event_ts}</span>
-                            <span className="font-semibold text-claude-ink">{ev.metric}</span>
-                            <span className="text-claude-ink/80">{ev.value ?? "—"}</span>
+                            <span className="text-neutral-500">{ev.event_ts}</span>
+                            <span className="font-semibold text-black">{ev.metric}</span>
+                            <span className="text-neutral-700">{ev.value ?? "—"}</span>
                           </div>
                         ))}
                       </div>
@@ -191,15 +187,9 @@ export default function StreamMonitor({ workspaceId, streams, onStreamCreated, o
 
 function MetricCard({ label, value, accent = false }: { label: string; value: string | number; accent?: boolean }) {
   return (
-    <div
-      className={`animate-fade-up rounded-2xl border p-4 backdrop-blur-md ${
-        accent ? "border-rose-200/80 bg-rose-50/75" : "glass-card"
-      }`}
-    >
-      <div className="text-[11px] text-claude-muted">{label}</div>
-      <div className={`mt-1 font-serif text-2xl font-medium ${accent ? "text-rose-700" : "text-claude-ink"}`}>
-        {value}
-      </div>
+    <div className={`rounded-xl border p-4 ${accent ? "border-black bg-black text-white" : "border-neutral-200 bg-white text-black"}`}>
+      <div className={`text-[11px] ${accent ? "text-neutral-300" : "text-neutral-500"}`}>{label}</div>
+      <div className="mt-1 text-xl font-semibold">{value}</div>
     </div>
   );
 }

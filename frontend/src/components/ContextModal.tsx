@@ -59,20 +59,14 @@ export default function ContextModal({ workspace, onSaved, onClose }: Props) {
   }
 
   return (
-    <div className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-claude-ink/25 p-4 backdrop-blur-md">
-      <div className="glass-panel animate-scale-in max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[30px] p-7">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-neutral-200 bg-white p-6 shadow-xl">
         <div className="mb-5 flex items-center justify-between">
           <div>
-            <h2 className="font-serif text-2xl font-medium text-claude-ink">Company &amp; Domain Context</h2>
-            <p className="mt-0.5 text-xs text-claude-muted">
-              Injected into every analysis, KPI rollup, and business discussion.
-            </p>
+            <h2 className="text-lg font-semibold text-black">Company Context</h2>
+            <p className="text-xs text-neutral-500">Added to every analysis and business discussion.</p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="btn-morph rounded-full p-2 text-claude-muted hover:bg-white/70 hover:text-claude-ink"
-          >
+          <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-black">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -80,90 +74,66 @@ export default function ContextModal({ workspace, onSaved, onClose }: Props) {
         <form onSubmit={save} className="space-y-4 text-sm">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="space-y-1">
-              <span className="text-xs font-medium text-claude-muted">Workspace / Company Name</span>
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full rounded-2xl border border-claude-border bg-white/80 px-3.5 py-2.5 text-sm outline-none focus:border-claude-accent/60"
-              />
+              <span className="text-xs font-medium text-neutral-600">Company / Workspace</span>
+              <input value={name} onChange={(e) => setName(e.target.value)} className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-black" />
             </label>
             <label className="space-y-1">
-              <span className="text-xs font-medium text-claude-muted">Industry</span>
-              <input
-                value={industry}
-                onChange={(e) => setIndustry(e.target.value)}
-                placeholder="e.g., B2B SaaS, Retail"
-                className="w-full rounded-2xl border border-claude-border bg-white/80 px-3.5 py-2.5 text-sm outline-none focus:border-claude-accent/60"
-              />
+              <span className="text-xs font-medium text-neutral-600">Industry</span>
+              <input value={industry} onChange={(e) => setIndustry(e.target.value)} placeholder="e.g. SaaS, Retail" className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-black" />
             </label>
           </div>
 
           <label className="block space-y-1">
-            <span className="text-xs font-medium text-claude-muted">Company Overview &amp; Business Model</span>
-            <textarea
-              rows={2}
-              value={summary}
-              onChange={(e) => setSummary(e.target.value)}
-              placeholder="What do you sell, to whom, and how do you make money?"
-              className="w-full rounded-2xl border border-claude-border bg-white/80 px-3.5 py-2.5 text-sm outline-none focus:border-claude-accent/60"
-            />
+            <span className="text-xs font-medium text-neutral-600">Overview</span>
+            <textarea rows={2} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="Business model & audience" className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-black" />
           </label>
 
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="block space-y-1 sm:col-span-2">
-              <span className="text-xs font-medium text-claude-muted">Current Goals / Benchmarks</span>
-              <input
-                value={goals}
-                onChange={(e) => setGoals(e.target.value)}
-                placeholder="e.g., Reduce churn < 4%, grow Q2 ARR by 20%"
-                className="w-full rounded-2xl border border-claude-border bg-white/80 px-3.5 py-2.5 text-sm outline-none focus:border-claude-accent/60"
-              />
+              <span className="text-xs font-medium text-neutral-600">Goals / Targets</span>
+              <input value={goals} onChange={(e) => setGoals(e.target.value)} placeholder="e.g. Churn < 4%" className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-black" />
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-medium text-claude-muted">Fiscal Year Starts</span>
-              <input
-                value={fiscalStart}
-                onChange={(e) => setFiscalStart(e.target.value)}
-                className="w-full rounded-2xl border border-claude-border bg-white/80 px-3.5 py-2.5 text-sm outline-none focus:border-claude-accent/60"
-              />
+              <span className="text-xs font-medium text-neutral-600">Fiscal Start</span>
+              <input value={fiscalStart} onChange={(e) => setFiscalStart(e.target.value)} className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-black" />
             </label>
           </div>
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-claude-muted">KPI Definitions</span>
+              <span className="text-xs font-medium text-neutral-600">KPIs</span>
               <button
                 type="button"
                 onClick={() => setKpis((prev) => [...prev, { name: "", formula: "", target: "" }])}
-                className="btn-morph inline-flex items-center gap-1 rounded-full border border-claude-border bg-white/80 px-3 py-1 text-xs font-medium text-claude-ink hover:bg-white"
+                className="inline-flex items-center gap-1 rounded-lg border border-neutral-300 px-2.5 py-1 text-xs font-medium text-black hover:border-black"
               >
-                <Plus className="h-3.5 w-3.5" /> Add KPI
+                <Plus className="h-3.5 w-3.5" /> Add
               </button>
             </div>
             {kpis.map((kpi, i) => (
               <div key={i} className="grid grid-cols-[1fr_1.4fr_0.8fr_auto] gap-2">
                 <input
-                  placeholder="KPI (e.g. MRR)"
+                  placeholder="Name"
                   value={kpi.name}
                   onChange={(e) => setKpis((prev) => prev.map((x, idx) => (idx === i ? { ...x, name: e.target.value } : x)))}
-                  className="rounded-xl border border-claude-border bg-white/80 px-3 py-1.5 text-xs outline-none focus:border-claude-accent/60"
+                  className="rounded-lg border border-neutral-300 px-2.5 py-1.5 text-xs outline-none focus:border-black"
                 />
                 <input
-                  placeholder="Formula / logic"
+                  placeholder="Formula"
                   value={kpi.formula}
                   onChange={(e) => setKpis((prev) => prev.map((x, idx) => (idx === i ? { ...x, formula: e.target.value } : x)))}
-                  className="rounded-xl border border-claude-border bg-white/80 px-3 py-1.5 text-xs outline-none focus:border-claude-accent/60"
+                  className="rounded-lg border border-neutral-300 px-2.5 py-1.5 text-xs outline-none focus:border-black"
                 />
                 <input
                   placeholder="Target"
                   value={kpi.target}
                   onChange={(e) => setKpis((prev) => prev.map((x, idx) => (idx === i ? { ...x, target: e.target.value } : x)))}
-                  className="rounded-xl border border-claude-border bg-white/80 px-3 py-1.5 text-xs outline-none focus:border-claude-accent/60"
+                  className="rounded-lg border border-neutral-300 px-2.5 py-1.5 text-xs outline-none focus:border-black"
                 />
                 <button
                   type="button"
                   onClick={() => setKpis((prev) => prev.filter((_, idx) => idx !== i))}
-                  className="rounded-xl p-1.5 text-claude-muted hover:bg-rose-50 hover:text-rose-600"
+                  className="rounded-lg p-1.5 text-neutral-400 hover:text-black"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -172,32 +142,24 @@ export default function ContextModal({ workspace, onSaved, onClose }: Props) {
           </div>
 
           <label className="block space-y-1">
-            <span className="text-xs font-medium text-claude-muted">Business Glossary (one `term: meaning` per line)</span>
+            <span className="text-xs font-medium text-neutral-600">Glossary (term: meaning)</span>
             <textarea
               rows={3}
               value={glossaryText}
               onChange={(e) => setGlossaryText(e.target.value)}
-              placeholder={"active_user: Logged in at least once in last 30 days\nstatus_3: Churned enterprise account"}
-              className="w-full rounded-2xl border border-claude-border bg-white/80 px-3.5 py-2.5 font-mono text-xs outline-none focus:border-claude-accent/60"
+              placeholder="active_user: Logged in within last 30 days"
+              className="w-full rounded-lg border border-neutral-300 px-3 py-2 font-mono text-xs outline-none focus:border-black"
             />
           </label>
 
-          {error && <p className="rounded-2xl bg-rose-50 px-3.5 py-2 text-xs text-rose-700">{error}</p>}
+          {error && <p className="rounded-lg bg-neutral-100 px-3 py-2 text-xs text-black">{error}</p>}
 
           <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="btn-morph rounded-full border border-claude-border bg-white/75 px-4 py-2 text-xs font-medium text-claude-ink hover:bg-white"
-            >
+            <button type="button" onClick={onClose} className="rounded-lg border border-neutral-300 px-4 py-2 text-xs font-medium text-black hover:border-black">
               Cancel
             </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="btn-morph rounded-full bg-claude-ink px-5 py-2 text-xs font-medium text-[#fcfbf8] hover:bg-[#32302b] disabled:opacity-50"
-            >
-              {saving ? "Saving…" : "Save Context"}
+            <button type="submit" disabled={saving} className="rounded-lg bg-black px-4 py-2 text-xs font-medium text-white hover:bg-neutral-800 disabled:opacity-40">
+              {saving ? "Saving..." : "Save"}
             </button>
           </div>
         </form>
