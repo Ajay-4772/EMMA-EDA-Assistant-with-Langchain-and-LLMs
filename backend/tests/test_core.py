@@ -1,0 +1,163 @@
+import csv
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.core.audit import record_audit, verify_audit_chain
+from app.core.security import hash_password, verify_password
+from app.db.connection import Base, SessionLocal, engine
+from app.db.models import AuditLog
+from app.engines.duckdb_engine import (
+    QuerySafetyError,
+    execute_sandboxed_query,
+    profile_and_scan_gaps,
+    validate_readonly_sql,
+)
+from app.engines.streaming import get_stream_window_stats, ingest_event
+from app.main import app
+
+
+@pytest.fixture(autouse=True)
+def reset_db():
+    Base.metadata.drop_all(bind=engine)
+    Base.metadata.create_all(bind=engine)
+    yield
+
+
+def _make_sample_csv(tmp_path: Path) -> Path:
+    path = tmp_path / "sales.csv"
+    rows = [
+        ["region", "category", "revenue", "notes", "constant_col"],
+        ["North", "SaaS", 100, "ok", "v1"],
+        ["North", "SaaS", 100, "ok", "v1"],  # duplicate row
+        ["South", "Hardware", 120, None, "v1"],
+        ["East", "SaaS", 110, None, "v1"],
+        ["West", "Services", 105, None, "v1"],
+    ]
+    # Add 20 normal rows + 2 extreme outliers to trigger IQR gap detection
+    for i in range(20):
+        rows.append(["North" if i % 2 == 0 else "South", "SaaS", 100 + (i % 5), None, "v1"])
+    rows.append(["East", "Enterprise", 5000, "whale", "v1"])
+    rows.append(["West", "Enterprise", 6000, "whale", "v1"])
+
+    with path.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerows(rows)
+    return path
+
+
+def test_sql_sandbox_blocks_dangerous_queries():
+    assert validate_readonly_sql("SELECT region, SUM(revenue) FROM data GROUP BY region;")
+    assert validate_readonly_sql("WITH t AS (SELECT * FROM data) SELECT * FROM t")
+
+    bad_queries = [
+        "DROP TABLE data",
+        "DELETE FROM data WHERE 1=1",
+        "COPY data TO '/tmp/evil.csv'",
+        "SELECT * FROM read_csv_auto('/etc/passwd')",
+        "SELECT * FROM data; DROP TABLE data",
+        "SELECT * FROM data -- comment",
+        "PRAGMA database_list",
+        "ATTACH '/tmp/x.db' AS x",
+    ]
+    for q in bad_queries:
+        with pytest.raises(QuerySafetyError):
+            validate_readonly_sql(q)
+
+
+def test_duckdb_profile_and_gap_scanner(tmp_path: Path):
+    csv_path = _make_sample_csv(tmp_path)
+    profile, gaps = profile_and_scan_gaps(csv_path)
+
+    assert profile["row_count"] == 27
+    assert profile["duplicate_rows"] == 11
+    assert profile["health_score"] < 100
+
+    categories = {g["category"] for g in gaps}
+    assert "missing_data" in categories
+    assert "low_signal" in categories
+    assert "duplicates" in categories
+    assert "outliers" in categories
+
+    res = execute_sandboxed_query(csv_path, "SELECT region, COUNT(*) AS cnt FROM data GROUP BY region ORDER BY cnt DESC")
+    assert res.row_count == 4
+    assert res.columns == ["region", "cnt"]
+
+
+def test_password_hashing():
+    hashed = hash_password("StrongPass123!")
+    assert verify_password("StrongPass123!", hashed)
+    assert not verify_password("WrongPass123!", hashed)
+    assert not verify_password("StrongPass123!", "corrupted")
+
+
+def test_audit_log_hash_chain_detects_tampering():
+    db = SessionLocal()
+    try:
+        record_audit(db, action="user.signup", target_type="user", target_id="u1", owner_id="u1")
+        record_audit(db, action="dataset.upload", target_type="dataset", target_id="d1", owner_id="u1")
+        assert verify_audit_chain(db)["valid"] is True
+
+        # Tamper with first row
+        first = db.query(AuditLog).order_by(AuditLog.id.asc()).first()
+        first.action = "tampered.action"
+        db.commit()
+
+        check = verify_audit_chain(db)
+        assert check["valid"] is False
+        assert check["broken_at_id"] == first.id
+    finally:
+        db.close()
+
+
+def test_streaming_window_and_anomaly_detection():
+    stream_id = "test-stream-001"
+    for v in [10, 11, 9, 10, 10, 11, 9, 10, 10, 10, 11, 9, 10]:
+        ingest_event(stream_id, {"metric": "latency_ms", "value": v})
+    ingest_event(stream_id, {"metric": "latency_ms", "value": 250})
+
+    stats = get_stream_window_stats(stream_id, window_minutes=60)
+    assert stats["event_count"] >= 14
+    assert len(stats["anomalies"]) >= 1
+    assert stats["anomalies"][0]["value"] == 250
+
+
+def test_cross_tenant_isolation_and_upload(tmp_path: Path):
+    client_a = TestClient(app)
+    client_b = TestClient(app)
+
+    r_a = client_a.post("/api/auth/signup", json={"name": "Alice", "email": "alice@example.com", "password": "Password123!"})
+    assert r_a.status_code == 201
+    ws_a = client_a.get("/api/workspaces").json()["workspaces"][0]["id"]
+
+    r_b = client_b.post("/api/auth/signup", json={"name": "Bob", "email": "bob@example.com", "password": "Password123!"})
+    assert r_b.status_code == 201
+
+    # Bob cannot read or modify Alice's workspace
+    assert client_b.put(f"/api/workspaces/{ws_a}", json={"name": "Hacked"}).status_code == 404
+    assert client_b.get(f"/api/workspaces/{ws_a}/datasets").status_code == 404
+
+    # Alice uploads a CSV
+    csv_path = _make_sample_csv(tmp_path)
+    with csv_path.open("rb") as f:
+        up = client_a.post(
+            "/api/datasets/upload",
+            data={"workspace_id": ws_a},
+            files={"file": ("sales.csv", f, "text/csv")},
+        )
+    assert up.status_code == 201
+    ds_id = up.json()["id"]
+
+    # Bob cannot read, query, or delete Alice's dataset
+    assert client_b.get(f"/api/datasets/{ds_id}").status_code == 404
+    assert client_b.post(f"/api/datasets/{ds_id}/query", json={"sql": "SELECT * FROM data"}).status_code == 404
+    assert client_b.delete(f"/api/datasets/{ds_id}").status_code == 404
+
+    # Alice can query her own dataset safely, and SQL injection/DDL is blocked
+    ok_q = client_a.post(f"/api/datasets/{ds_id}/query", json={"sql": "SELECT COUNT(*) AS n FROM data"})
+    assert ok_q.status_code == 200
+    assert ok_q.json()["rows"][0]["n"] == 27
+
+    bad_q = client_a.post(f"/api/datasets/{ds_id}/query", json={"sql": "DROP TABLE data"})
+    assert bad_q.status_code == 400

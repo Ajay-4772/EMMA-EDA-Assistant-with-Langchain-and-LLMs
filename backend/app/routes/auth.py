@@ -1,0 +1,103 @@
+import re
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.core.audit import record_audit
+from app.core.security import create_access_token, get_current_user, hash_password, verify_password
+from app.db.connection import get_db
+from app.db.models import User, Workspace
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+class SignupRequest(BaseModel):
+    name: str
+    email: str
+    password: str
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+def _set_session_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        key=settings.cookie_name,
+        value=token,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="lax",
+        max_age=settings.jwt_ttl_seconds,
+        path="/",
+    )
+
+
+def _user_dict(user: User) -> dict:
+    return {"id": user.id, "email": user.email, "name": user.name, "role": user.role}
+
+
+@router.post("/signup", status_code=status.HTTP_201_CREATED)
+def signup(payload: SignupRequest, response: Response, db: Session = Depends(get_db)) -> dict:
+    email = payload.email.strip().lower()
+    if not EMAIL_RE.match(email):
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+    if len(payload.password) < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters.")
+    if db.query(User).filter(User.email == email).first():
+        raise HTTPException(status_code=409, detail="Email is already registered.")
+
+    user = User(
+        email=email,
+        name=payload.name.strip() or email.split("@")[0],
+        password_hash=hash_password(payload.password),
+        role="USER",
+    )
+    db.add(user)
+    db.flush()
+
+    # Provision a default company workspace so the user can start immediately
+    default_ws = Workspace(
+        owner_id=user.id,
+        name=f"{user.name}'s Analytics Workspace",
+        industry="",
+        company_summary="",
+        goals="",
+    )
+    db.add(default_ws)
+    db.commit()
+    db.refresh(user)
+
+    token = create_access_token(user)
+    _set_session_cookie(response, token)
+    record_audit(db, action="user.signup", target_type="user", target_id=user.id, owner_id=user.id)
+    return _user_dict(user)
+
+
+@router.post("/login")
+def login(payload: LoginRequest, response: Response, db: Session = Depends(get_db)) -> dict:
+    email = payload.email.strip().lower()
+    user = db.query(User).filter(User.email == email).first()
+    if not user or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password.")
+
+    token = create_access_token(user)
+    _set_session_cookie(response, token)
+    record_audit(db, action="user.login", target_type="user", target_id=user.id, owner_id=user.id)
+    return _user_dict(user)
+
+
+@router.post("/logout")
+def logout(response: Response) -> dict:
+    response.delete_cookie(key=settings.cookie_name, path="/")
+    return {"ok": True}
+
+
+@router.get("/me")
+def me(current_user: User = Depends(get_current_user)) -> dict:
+    return _user_dict(current_user)

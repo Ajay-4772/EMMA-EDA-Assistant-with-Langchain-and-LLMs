@@ -1,0 +1,319 @@
+"""Out-of-core DuckDB analytics engine ($0, Apache 2.0).
+
+Replaces in-memory Pandas with vectorized columnar SQL execution,
+strict read-only sandboxing, automated dataset profiling, and Gap Scanning.
+"""
+
+import math
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import duckdb
+
+from app.config import settings
+
+
+class QuerySafetyError(ValueError):
+    """Raised when generated or user SQL violates read-only sandbox rules."""
+
+
+# Block mutating, DDL, file-I/O, extension-loading, or system SQL keywords.
+FORBIDDEN_SQL_PATTERN = re.compile(
+    r"\b("
+    r"INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|REPLACE|TRUNCATE|MERGE|"
+    r"COPY|EXPORT|IMPORT|ATTACH|DETACH|INSTALL|LOAD|PRAGMA|SET|"
+    r"CALL|CHECKPOINT|VACUUM|READ_CSV|READ_CSV_AUTO|READ_PARQUET|"
+    r"READ_JSON|READ_JSON_AUTO|READ_TEXT|READ_BLOB|GLOB|EXCEL|HTTPFS|"
+    r"WRITE_CSV|WRITE_PARQUET|SYSTEM|EXEC"
+    r")\b",
+    flags=re.IGNORECASE,
+)
+
+SUPPORTED_FORMATS = {".csv", ".tsv", ".parquet", ".json", ".ndjson", ".jsonl", ".xlsx", ".xls"}
+
+
+@dataclass
+class QueryResult:
+    columns: list[str]
+    rows: list[dict[str, Any]]
+    row_count: int
+    truncated: bool
+    sql: str
+
+
+def _quote_ident(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+def _json_safe(value: Any) -> Any:
+    if value is None:
+        return None
+    if isinstance(value, float):
+        if math.isnan(value) or math.isinf(value):
+            return None
+        return round(value, 6)
+    if isinstance(value, (int, bool, str)):
+        return value
+    return str(value)
+
+
+def _load_file_into_connection(conn: duckdb.DuckDBPyConnection, file_path: Path, table_name: str = "data") -> None:
+    """Load CSV/TSV/Parquet/JSON/Excel into a DuckDB table safely (server-side path only)."""
+    suffix = file_path.suffix.lower()
+    posix_path = str(file_path.resolve()).replace("'", "''")
+    tbl = _quote_ident(table_name)
+
+    if suffix in {".csv", ".tsv"}:
+        conn.execute(f"CREATE TABLE {tbl} AS SELECT * FROM read_csv_auto('{posix_path}', ignore_errors=true)")
+    elif suffix == ".parquet":
+        conn.execute(f"CREATE TABLE {tbl} AS SELECT * FROM read_parquet('{posix_path}')")
+    elif suffix in {".json", ".ndjson", ".jsonl"}:
+        conn.execute(f"CREATE TABLE {tbl} AS SELECT * FROM read_json_auto('{posix_path}', ignore_errors=true)")
+    elif suffix in {".xlsx", ".xls"}:
+        # Read Excel via openpyxl with zero pandas overhead, then insert rows.
+        from openpyxl import load_workbook
+
+        wb = load_workbook(filename=str(file_path), read_only=True, data_only=True)
+        try:
+            ws = wb.active
+            rows_iter = ws.iter_rows(values_only=True)
+            header = next(rows_iter, None)
+            if not header:
+                raise ValueError("Excel sheet is empty.")
+            cols = [str(c).strip() if c is not None else f"col_{i + 1}" for i, c in enumerate(header)]
+            # Deduplicate column names
+            seen: dict[str, int] = {}
+            unique_cols: list[str] = []
+            for col in cols:
+                if col in seen:
+                    seen[col] += 1
+                    unique_cols.append(f"{col}_{seen[col]}")
+                else:
+                    seen[col] = 1
+                    unique_cols.append(col)
+
+            col_defs = ", ".join(f"{_quote_ident(c)} VARCHAR" for c in unique_cols)
+            conn.execute(f"CREATE TABLE {tbl} ({col_defs})")
+            placeholders = ", ".join("?" for _ in unique_cols)
+            batch: list[list[Any]] = []
+            for r in rows_iter:
+                padded = list(r[: len(unique_cols)]) + [None] * max(0, len(unique_cols) - len(r))
+                batch.append([None if v is None else str(v) for v in padded])
+                if len(batch) >= 1000:
+                    conn.executemany(f"INSERT INTO {tbl} VALUES ({placeholders})", batch)
+                    batch.clear()
+            if batch:
+                conn.executemany(f"INSERT INTO {tbl} VALUES ({placeholders})", batch)
+        finally:
+            wb.close()
+    else:
+        raise ValueError(f"Unsupported file format: {suffix}")
+
+
+def validate_readonly_sql(sql: str) -> str:
+    """Ensure SQL is a single read-only SELECT/WITH query with no external access."""
+    cleaned = sql.strip()
+    # Strip trailing semicolon only
+    if cleaned.endswith(";"):
+        cleaned = cleaned[:-1].strip()
+    if not cleaned:
+        raise QuerySafetyError("SQL query is empty.")
+    # Reject SQL comments to prevent keyword obfuscation
+    if "--" in cleaned or "/*" in cleaned or "*/" in cleaned:
+        raise QuerySafetyError("SQL comments are not allowed.")
+    # Single statement only
+    if ";" in cleaned:
+        raise QuerySafetyError("Only a single SQL statement is allowed.")
+    first_word = cleaned.split(None, 1)[0].upper()
+    if first_word not in {"SELECT", "WITH"}:
+        raise QuerySafetyError("Only SELECT or WITH queries are permitted.")
+    match = FORBIDDEN_SQL_PATTERN.search(cleaned)
+    if match:
+        raise QuerySafetyError(f"Forbidden SQL keyword detected: {match.group(1).upper()}.")
+    return cleaned
+
+
+def execute_sandboxed_query(file_path: Path, sql: str, max_rows: int | None = None) -> QueryResult:
+    """Execute a validated read-only SQL query against the dataset in an isolated DuckDB instance."""
+    safe_sql = validate_readonly_sql(sql)
+    limit = max_rows or settings.max_result_rows
+
+    conn = duckdb.connect(database=":memory:")
+    try:
+        conn.execute("SET threads = 2")
+        conn.execute("SET memory_limit = '512MB'")
+        _load_file_into_connection(conn, file_path, "data")
+        # Lock down external file/network access immediately after loading dataset
+        conn.execute("SET enable_external_access = false")
+
+        wrapped_sql = f"SELECT * FROM ({safe_sql}) AS _emma_subq LIMIT {int(limit) + 1}"
+        cursor = conn.execute(wrapped_sql)
+        columns = [desc[0] for desc in (cursor.description or [])]
+        raw_rows = cursor.fetchall()
+        truncated = len(raw_rows) > limit
+        sliced = raw_rows[:limit]
+        rows = [
+            {col: _json_safe(val) for col, val in zip(columns, row)}
+            for row in sliced
+        ]
+        return QueryResult(
+            columns=columns,
+            rows=rows,
+            row_count=len(rows),
+            truncated=truncated,
+            sql=safe_sql,
+        )
+    finally:
+        conn.close()
+
+
+def profile_and_scan_gaps(file_path: Path, preview_rows: int = 10) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Build a rich dataset profile and automated Gap Scanner findings using DuckDB."""
+    conn = duckdb.connect(database=":memory:")
+    try:
+        conn.execute("SET threads = 2")
+        conn.execute("SET memory_limit = '512MB'")
+        _load_file_into_connection(conn, file_path, "data")
+        conn.execute("SET enable_external_access = false")
+
+        row_count = int(conn.execute("SELECT COUNT(*) FROM data").fetchone()[0])
+        schema_rows = conn.execute("DESCRIBE data").fetchall()
+        columns_info: list[dict[str, Any]] = []
+        gaps: list[dict[str, Any]] = []
+
+        total_cells = max(row_count * max(len(schema_rows), 1), 1)
+        total_missing = 0
+
+        for col_name, col_type, *_ in schema_rows:
+            qcol = _quote_ident(col_name)
+            stats_row = conn.execute(
+                f"SELECT COUNT(*) - COUNT({qcol}), COUNT(DISTINCT {qcol}) FROM data"
+            ).fetchone()
+            null_count = int(stats_row[0])
+            distinct_count = int(stats_row[1])
+            total_missing += null_count
+            null_pct = round((null_count / max(row_count, 1)) * 100, 2)
+
+            samples_raw = conn.execute(
+                f"SELECT DISTINCT {qcol} FROM data WHERE {qcol} IS NOT NULL LIMIT 3"
+            ).fetchall()
+            samples = [_json_safe(r[0]) for r in samples_raw]
+
+            col_meta: dict[str, Any] = {
+                "name": col_name,
+                "type": col_type,
+                "null_count": null_count,
+                "null_percent": null_pct,
+                "distinct_count": distinct_count,
+                "samples": samples,
+            }
+
+            is_numeric = any(t in col_type.upper() for t in ("INT", "DOUBLE", "FLOAT", "DECIMAL", "BIGINT", "REAL"))
+            if is_numeric and row_count > 0:
+                num_stats = conn.execute(
+                    f"SELECT MIN({qcol}), MAX({qcol}), AVG({qcol}), STDDEV({qcol}) FROM data"
+                ).fetchone()
+                col_meta["min"] = _json_safe(num_stats[0])
+                col_meta["max"] = _json_safe(num_stats[1])
+                col_meta["mean"] = _json_safe(num_stats[2])
+                col_meta["stddev"] = _json_safe(num_stats[3])
+
+                # Check IQR outliers for gap detection
+                if row_count >= 20:
+                    try:
+                        q1, q3 = conn.execute(
+                            f"SELECT quantile_cont({qcol}, 0.25), quantile_cont({qcol}, 0.75) FROM data"
+                        ).fetchone()
+                        if q1 is not None and q3 is not None and q3 > q1:
+                            iqr = q3 - q1
+                            low, high = q1 - 1.5 * iqr, q3 + 1.5 * iqr
+                            outliers = int(
+                                conn.execute(
+                                    f"SELECT COUNT(*) FROM data WHERE {qcol} < ? OR {qcol} > ?",
+                                    [low, high],
+                                ).fetchone()[0]
+                            )
+                            if outliers > 0 and (outliers / row_count) >= 0.01:
+                                gaps.append({
+                                    "severity": "medium",
+                                    "category": "outliers",
+                                    "column": col_name,
+                                    "title": f"Outlier spike in '{col_name}'",
+                                    "detail": f"{outliers:,} rows ({round(outliers / row_count * 100, 1)}%) lie outside the IQR range [{_json_safe(low)}, {_json_safe(high)}].",
+                                    "recommendation": f"Investigate extreme values in '{col_name}' before using averages in executive reporting.",
+                                })
+                    except Exception:
+                        pass
+
+            # Gap Scanner rules
+            if null_pct >= 20:
+                gaps.append({
+                    "severity": "high",
+                    "category": "missing_data",
+                    "column": col_name,
+                    "title": f"High missingness in '{col_name}' ({null_pct}%)",
+                    "detail": f"{null_count:,} of {row_count:,} rows are NULL. Metrics grouped by this column may be biased.",
+                    "recommendation": f"Audit upstream capture for '{col_name}' or explicitly bucket NULLs as 'Unknown'.",
+                })
+            elif null_pct >= 5:
+                gaps.append({
+                    "severity": "low",
+                    "category": "missing_data",
+                    "column": col_name,
+                    "title": f"Missing values in '{col_name}' ({null_pct}%)",
+                    "detail": f"{null_count:,} rows are missing values.",
+                    "recommendation": "Check whether missingness correlates with a specific cohort or time window.",
+                })
+
+            if row_count > 10 and distinct_count == 1:
+                gaps.append({
+                    "severity": "low",
+                    "category": "low_signal",
+                    "column": col_name,
+                    "title": f"Constant column '{col_name}'",
+                    "detail": "Every non-null row contains the exact same value; provides no segmentation power.",
+                    "recommendation": "Consider dropping or verifying upstream ingestion mapping.",
+                })
+
+            columns_info.append(col_meta)
+
+        # Duplicate row check
+        col_list = ", ".join(_quote_ident(c[0]) for c in schema_rows)
+        distinct_rows = int(conn.execute(f"SELECT COUNT(*) FROM (SELECT DISTINCT {col_list} FROM data)").fetchone()[0])
+        duplicate_rows = max(0, row_count - distinct_rows)
+        duplicate_pct = round((duplicate_rows / max(row_count, 1)) * 100, 2)
+        if duplicate_pct >= 1.0:
+            gaps.append({
+                "severity": "high" if duplicate_pct >= 5 else "medium",
+                "category": "duplicates",
+                "column": None,
+                "title": f"Duplicate records detected ({duplicate_pct}%)",
+                "detail": f"{duplicate_rows:,} duplicate rows found. Sums and counts may be inflated.",
+                "recommendation": "Deduplicate using a primary key or event timestamp before KPI rollups.",
+            })
+
+        missing_pct = round((total_missing / total_cells) * 100, 2)
+        health_score = round(max(0.0, 100.0 - missing_pct * 0.7 - duplicate_pct * 0.3), 2)
+
+        preview_cursor = conn.execute(f"SELECT * FROM data LIMIT {int(preview_rows)}")
+        preview_cols = [d[0] for d in (preview_cursor.description or [])]
+        preview = [
+            {col: _json_safe(val) for col, val in zip(preview_cols, r)}
+            for r in preview_cursor.fetchall()
+        ]
+
+        profile = {
+            "row_count": row_count,
+            "column_count": len(schema_rows),
+            "missing_percent": missing_pct,
+            "duplicate_rows": duplicate_rows,
+            "duplicate_percent": duplicate_pct,
+            "health_score": health_score,
+            "columns": columns_info,
+            "preview": preview,
+        }
+        return profile, gaps
+    finally:
+        conn.close()

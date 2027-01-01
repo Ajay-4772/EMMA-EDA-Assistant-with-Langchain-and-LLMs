@@ -1,0 +1,123 @@
+import base64
+import hashlib
+import hmac
+import json
+import secrets
+import time
+from typing import Any
+
+from fastapi import Depends, HTTPException, Request, status
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.db.connection import get_db
+from app.db.models import User
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 200_000)
+    return f"pbkdf2_sha256$200000${salt}${base64.b64encode(digest).decode('ascii')}"
+
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    try:
+        scheme, iters_str, salt, expected_b64 = stored_hash.split("$", 3)
+        if scheme != "pbkdf2_sha256":
+            return False
+        candidate = hashlib.pbkdf2_hmac(
+            "sha256",
+            password.encode("utf-8"),
+            salt.encode("utf-8"),
+            int(iters_str),
+        )
+        return hmac.compare_digest(base64.b64encode(candidate).decode("ascii"), expected_b64)
+    except (ValueError, TypeError):
+        return False
+
+
+def create_access_token(user: User) -> str:
+    header = {"alg": "HS256", "typ": "JWT"}
+    payload = {
+        "sub": user.id,
+        "email": user.email,
+        "role": user.role,
+        "exp": int(time.time()) + settings.jwt_ttl_seconds,
+    }
+    signing_input = f"{_b64_json(header)}.{_b64_json(payload)}"
+    signature = hmac.new(
+        settings.jwt_secret.encode("utf-8"),
+        signing_input.encode("ascii"),
+        hashlib.sha256,
+    ).digest()
+    return f"{signing_input}.{_b64(signature)}"
+
+
+def decode_access_token(token: str) -> dict[str, Any]:
+    try:
+        parts = token.split(".")
+        if len(parts) != 3:
+            raise ValueError("Malformed token")
+        header_b64, payload_b64, signature_b64 = parts
+        header = json.loads(_b64_decode(header_b64))
+        if header.get("alg") != "HS256":
+            raise ValueError("Unsupported algorithm")
+        signing_input = f"{header_b64}.{payload_b64}"
+        expected = _b64(
+            hmac.new(
+                settings.jwt_secret.encode("utf-8"),
+                signing_input.encode("ascii"),
+                hashlib.sha256,
+            ).digest()
+        )
+        if not hmac.compare_digest(expected, signature_b64):
+            raise ValueError("Invalid signature")
+        payload = json.loads(_b64_decode(payload_b64))
+        if int(payload.get("exp", 0)) < int(time.time()):
+            raise ValueError("Token expired")
+        return payload
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired session.",
+        ) from exc
+
+
+def extract_token(request: Request) -> str | None:
+    cookie_token = request.cookies.get(settings.cookie_name)
+    if cookie_token:
+        return cookie_token
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.lower().startswith("bearer "):
+        return auth_header[7:].strip() or None
+    return None
+
+
+def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
+    token = extract_token(request)
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required.",
+        )
+    payload = decode_access_token(token)
+    user = db.get(User, str(payload.get("sub", "")))
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User not found.",
+        )
+    return user
+
+
+def _b64_json(value: dict[str, Any]) -> str:
+    return _b64(json.dumps(value, separators=(",", ":")).encode("utf-8"))
+
+
+def _b64(value: bytes) -> str:
+    return base64.urlsafe_b64encode(value).decode("ascii").rstrip("=")
+
+
+def _b64_decode(value: str) -> str:
+    padding = "=" * (-len(value) % 4)
+    return base64.urlsafe_b64decode(value + padding).decode("utf-8")

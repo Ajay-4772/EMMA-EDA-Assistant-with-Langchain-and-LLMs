@@ -1,0 +1,99 @@
+import type {
+  ChatMessage,
+  ChatSummary,
+  ConnectorInfo,
+  Dataset,
+  KPIItem,
+  StreamSource,
+  StreamStats,
+  User,
+  Workspace,
+} from "@/types";
+
+export const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000/api";
+
+async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    credentials: "include",
+    headers: {
+      ...(init.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+      ...(init.headers || {}),
+    },
+    ...init,
+  });
+
+  if (!res.ok) {
+    let detail = `Request failed (${res.status})`;
+    try {
+      const data = await res.json();
+      if (data?.detail) detail = String(data.detail);
+    } catch {
+      // ignore json parse error
+    }
+    throw new Error(detail);
+  }
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  // Auth
+  signup: (name: string, email: string, password: string) =>
+    apiFetch<User>("/auth/signup", { method: "POST", body: JSON.stringify({ name, email, password }) }),
+  login: (email: string, password: string) =>
+    apiFetch<User>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
+  logout: () => apiFetch<{ ok: boolean }>("/auth/logout", { method: "POST" }),
+  me: () => apiFetch<User>("/auth/me"),
+
+  // Workspaces (Company Context)
+  listWorkspaces: () => apiFetch<{ workspaces: Workspace[] }>("/workspaces"),
+  updateWorkspace: (
+    id: string,
+    payload: {
+      name: string;
+      industry: string;
+      company_summary: string;
+      kpis: KPIItem[];
+      glossary: Record<string, string>;
+      goals: string;
+      fiscal_year_start: string;
+    }
+  ) => apiFetch<Workspace>(`/workspaces/${id}`, { method: "PUT", body: JSON.stringify(payload) }),
+
+  // Datasets & Connectors
+  listConnectors: () => apiFetch<{ connectors: ConnectorInfo[] }>("/connectors"),
+  listDatasets: (workspaceId: string) => apiFetch<{ datasets: Dataset[] }>(`/workspaces/${workspaceId}/datasets`),
+  getDataset: (datasetId: string) => apiFetch<Dataset>(`/datasets/${datasetId}`),
+  uploadDataset: (workspaceId: string, file: File) => {
+    const form = new FormData();
+    form.append("workspace_id", workspaceId);
+    form.append("file", file);
+    return apiFetch<Dataset>("/datasets/upload", { method: "POST", body: form });
+  },
+  deleteDataset: (datasetId: string) => apiFetch<{ ok: boolean }>(`/datasets/${datasetId}`, { method: "DELETE" }),
+  runSql: (datasetId: string, sql: string) =>
+    apiFetch<{ sql: string; columns: string[]; rows: Record<string, unknown>[]; row_count: number; truncated: boolean }>(
+      `/datasets/${datasetId}/query`,
+      { method: "POST", body: JSON.stringify({ sql }) }
+    ),
+
+  // Streams
+  listStreams: (workspaceId: string) => apiFetch<{ streams: StreamSource[] }>(`/workspaces/${workspaceId}/streams`),
+  createStream: (workspaceId: string, name: string) =>
+    apiFetch<StreamSource>("/streams", { method: "POST", body: JSON.stringify({ workspace_id: workspaceId, name }) }),
+  getStreamStats: (streamId: string, windowMinutes = 60) =>
+    apiFetch<StreamStats>(`/streams/${streamId}/stats?window_minutes=${windowMinutes}`),
+
+  // Chats
+  listChats: (workspaceId: string) => apiFetch<{ chats: ChatSummary[] }>(`/workspaces/${workspaceId}/chats`),
+  createChat: (workspaceId: string, datasetId: string | null, title = "New analysis") =>
+    apiFetch<ChatSummary>("/chats", {
+      method: "POST",
+      body: JSON.stringify({ workspace_id: workspaceId, dataset_id: datasetId, title }),
+    }),
+  getChat: (chatId: string) => apiFetch<{ chat: ChatSummary; messages: ChatMessage[] }>(`/chats/${chatId}`),
+  sendMessage: (chatId: string, message: string, mode: "analyst" | "executive", datasetId: string | null) =>
+    apiFetch<{ user_message: ChatMessage; assistant_message: ChatMessage }>(`/chats/${chatId}/messages`, {
+      method: "POST",
+      body: JSON.stringify({ message, mode, dataset_id: datasetId }),
+    }),
+};
