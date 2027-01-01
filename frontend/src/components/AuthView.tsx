@@ -87,10 +87,11 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
   useEffect(() => {
     let active = true;
     consumeGoogleRedirectIdToken()
-      .then(async (idToken) => {
-        if (!active || !idToken) return;
+      .then(async (result) => {
+        if (!active || !result) return;
+        setMode(result.mode);
         setStatus("loading");
-        const user = await api.firebaseLogin(idToken);
+        const user = await api.firebaseLogin(result.idToken, result.mode, result.displayName);
         if (!active) return;
         setStatus("success");
         setTimeout(() => onAuthenticated(user), 450);
@@ -115,12 +116,12 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
     }
     setStatus("loading");
     try {
-      const idToken = await signInWithGoogleIdToken();
-      if (!idToken) {
+      const result = await signInWithGoogleIdToken(mode);
+      if (!result) {
         // Redirect flow started; browser will navigate to Google.
         return;
       }
-      const user = await api.firebaseLogin(idToken);
+      const user = await api.firebaseLogin(result.idToken, result.mode, result.displayName);
       setStatus("success");
       setTimeout(() => onAuthenticated(user), 650);
     } catch (err) {
@@ -181,7 +182,7 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
           className="press flex w-full items-center justify-center gap-2 rounded-lg border border-neutral-200 bg-white py-2 text-xs font-medium text-neutral-800 hover:bg-neutral-50 disabled:opacity-40"
         >
           <GoogleIcon />
-          <span>Continue with Google</span>
+          <span>{mode === "signup" ? "Sign up with Google" : "Continue with Google"}</span>
         </button>
 
         <div className="my-3.5 flex items-center gap-2.5 text-[11px] text-neutral-400">

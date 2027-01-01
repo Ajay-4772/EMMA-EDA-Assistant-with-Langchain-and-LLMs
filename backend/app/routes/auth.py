@@ -34,6 +34,8 @@ class LoginRequest(BaseModel):
 
 class FirebaseTokenRequest(BaseModel):
     id_token: str
+    mode: str = "login"  # "login" | "signup"
+    display_name: str | None = None
 
 
 def _set_session_cookie(response: Response, token: str) -> None:
@@ -164,8 +166,17 @@ def firebase_auth(payload: FirebaseTokenRequest, response: Response, db: Session
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Administrator accounts must sign in through the EMMA Admin Portal.",
         )
+
+    auth_mode = (payload.mode or "login").strip().lower()
+    google_name = str(claims.get("name") or payload.display_name or "").strip()[:120]
+
     if not user:
-        display_name = str(claims.get("name") or email.split("@")[0]).strip()[:120]
+        if auth_mode != "signup":
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No account found for this Google email. Please click 'Sign up with Google' first.",
+            )
+        display_name = google_name or email.split("@")[0]
         user = User(
             email=email,
             name=display_name,
@@ -179,6 +190,10 @@ def firebase_auth(payload: FirebaseTokenRequest, response: Response, db: Session
         db.refresh(user)
         record_audit(db, action="user.firebase_signup", target_type="user", target_id=user.id, owner_id=user.id)
     else:
+        if google_name and user.name == email.split("@")[0]:
+            user.name = google_name
+            db.commit()
+            db.refresh(user)
         record_audit(db, action="user.firebase_login", target_type="user", target_id=user.id, owner_id=user.id)
 
     _set_session_cookie(response, create_access_token(user, scope="user"))
