@@ -40,7 +40,7 @@ export default function DataExplorer({ dataset, connectors, onDeleted }: Props) 
 
   if (!dataset) {
     return (
-      <div className="mx-auto w-full max-w-5xl space-y-6 overflow-y-auto p-6">
+      <div className="w-full flex-1 space-y-6 overflow-y-auto px-8 pb-8 pt-16">
         <div className="rounded-xl border border-dashed border-neutral-300 bg-white p-8 text-center">
           <h3 className="text-sm font-semibold text-black">Select or upload a dataset</h3>
           <p className="mt-1 text-xs text-neutral-500">
@@ -77,7 +77,7 @@ export default function DataExplorer({ dataset, connectors, onDeleted }: Props) 
   const gaps = dataset.gaps || [];
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-5 overflow-y-auto p-6">
+    <div className="w-full flex-1 space-y-5 overflow-y-auto px-8 pb-8 pt-16">
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-neutral-200 bg-white p-5">
         <div>
           <h2 className="text-lg font-semibold text-black">{dataset.name}</h2>

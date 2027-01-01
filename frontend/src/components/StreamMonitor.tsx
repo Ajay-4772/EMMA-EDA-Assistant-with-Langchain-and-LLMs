@@ -52,7 +52,7 @@ export default function StreamMonitor({ workspaceId, streams, onStreamCreated, o
   }, [activeStream?.id]);
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-5 overflow-y-auto p-6">
+    <div className="w-full flex-1 space-y-5 overflow-y-auto px-8 pb-8 pt-16">
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-neutral-200 bg-white p-5">
         <div>
           <h2 className="text-lg font-semibold text-black">Live Streams</h2>

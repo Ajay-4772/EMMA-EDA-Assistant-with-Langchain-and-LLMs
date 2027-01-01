@@ -26,6 +26,7 @@ export default function HomePage() {
   const [mode, setMode] = useState<"analyst" | "executive">("analyst");
   const [tab, setTab] = useState<Tab>("chat");
   const [navOpen, setNavOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [showContext, setShowContext] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -172,6 +173,7 @@ export default function HomePage() {
     setMessages([]);
     setActiveChatId(null);
     setNavOpen(false);
+    setProfileOpen(false);
   }
 
   if (checking) {
@@ -186,9 +188,10 @@ export default function HomePage() {
     return <AuthView onAuthenticated={setUser} />;
   }
 
+  const initial = (user.name || user.email || "U").charAt(0).toUpperCase();
+
   return (
     <div className="relative flex h-screen flex-col overflow-hidden bg-white text-black">
-      {/* Hidden file input reused by navbar Upload */}
       <input
         ref={fileRef}
         type="file"
@@ -198,43 +201,42 @@ export default function HomePage() {
         onChange={handleUpload}
       />
 
-      {/* Ultra-minimal top bar with interactive open/close button */}
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-neutral-100 bg-white px-4">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setNavOpen((v) => !v)}
-            className="grid h-8 w-8 place-items-center rounded-lg text-black transition hover:bg-neutral-100"
-            aria-label={navOpen ? "Close menu" : "Open menu"}
-            aria-expanded={navOpen}
-          >
-            {navOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-          </button>
-          <span className="text-sm font-semibold tracking-tight text-black">EMMA</span>
-        </div>
-
-        <span className="text-xs capitalize text-neutral-400">
-          {tab === "data" ? "Explorer" : tab}
-        </span>
-      </header>
+      {/* Minimal floating top-left menu toggle + EMMA wordmark (zero wasted header height) */}
+      <div className="fixed left-3 top-3 z-50 flex items-center gap-2 rounded-xl bg-white/90 px-1.5 py-1 backdrop-blur-sm">
+        <button
+          type="button"
+          onClick={() => {
+            setNavOpen((v) => !v);
+            setProfileOpen(false);
+          }}
+          className="grid h-8 w-8 place-items-center rounded-lg text-black transition hover:bg-neutral-100"
+          aria-label={navOpen ? "Close menu" : "Open menu"}
+          aria-expanded={navOpen}
+        >
+          {navOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+        </button>
+        <span className="pr-1.5 text-sm font-semibold tracking-tight text-black">EMMA</span>
+      </div>
 
       {/* Backdrop when drawer is open */}
       {navOpen && (
         <div
-          className="fixed inset-0 top-12 z-30 bg-black/15 transition-opacity"
-          onClick={() => setNavOpen(false)}
+          className="fixed inset-0 z-30 bg-black/15 transition-opacity"
+          onClick={() => {
+            setNavOpen(false);
+            setProfileOpen(false);
+          }}
           aria-hidden="true"
         />
       )}
 
-      {/* Slide-out navbar drawer holding EVERYTHING */}
+      {/* Slide-out navbar drawer */}
       <aside
-        className={`fixed bottom-0 left-0 top-12 z-40 flex w-72 flex-col border-r border-neutral-200 bg-white shadow-xl transition-transform duration-200 ease-out ${
+        className={`fixed bottom-0 left-0 top-0 z-40 flex w-72 flex-col border-r border-neutral-200 bg-white pt-14 shadow-xl transition-transform duration-200 ease-out ${
           navOpen ? "translate-x-0" : "-translate-x-full pointer-events-none"
         }`}
       >
-        <div className="flex-1 space-y-5 overflow-y-auto p-4 text-xs">
-          {/* Views */}
+        <div className="flex-1 space-y-5 overflow-y-auto px-4 py-3 text-xs">
           <div>
             <div className="mb-1.5 px-2 text-[10px] font-medium uppercase tracking-wider text-neutral-400">
               Navigate
@@ -258,7 +260,6 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* Actions */}
           <div>
             <div className="mb-1.5 px-2 text-[10px] font-medium uppercase tracking-wider text-neutral-400">
               Actions
@@ -311,7 +312,6 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* Chats */}
           <div>
             <div className="mb-1.5 px-2 text-[10px] font-medium uppercase tracking-wider text-neutral-400">
               Chats
@@ -350,7 +350,6 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* Datasets */}
           <div>
             <div className="mb-1.5 px-2 text-[10px] font-medium uppercase tracking-wider text-neutral-400">
               Datasets
@@ -381,22 +380,56 @@ export default function HomePage() {
           </div>
         </div>
 
-        {/* Account footer inside drawer */}
-        <div className="flex items-center justify-between border-t border-neutral-200 px-4 py-3 text-xs">
-          <span className="truncate text-neutral-500">{user.email}</span>
+        {/* Profile footer with interactive popover */}
+        <div className="relative border-t border-neutral-200 p-3">
+          {profileOpen && (
+            <div className="absolute bottom-16 left-3 right-3 rounded-xl border border-neutral-200 bg-white p-2 text-xs shadow-lg">
+              <div className="border-b border-neutral-100 px-2.5 py-2">
+                <div className="font-semibold text-black">{user.name || "User"}</div>
+                <div className="truncate text-[11px] text-neutral-500">{user.email}</div>
+                <div className="mt-1 inline-block rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-700">
+                  {user.role}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileOpen(false);
+                  setShowContext(true);
+                  setNavOpen(false);
+                }}
+                className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-neutral-800 hover:bg-neutral-100"
+              >
+                <Building2 className="h-3.5 w-3.5" /> Workspace Context
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-neutral-800 hover:bg-neutral-100"
+              >
+                <LogOut className="h-3.5 w-3.5" /> Log out
+              </button>
+            </div>
+          )}
+
           <button
             type="button"
-            onClick={handleLogout}
-            className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-neutral-700 transition hover:bg-neutral-100 hover:text-black"
-            title="Log out"
+            onClick={() => setProfileOpen((v) => !v)}
+            className="flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition hover:bg-neutral-100"
           >
-            <LogOut className="h-3.5 w-3.5" /> Log out
+            <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-black text-xs font-semibold text-white">
+              {initial}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-xs font-medium text-black">{user.name || "User"}</div>
+              <div className="truncate text-[11px] text-neutral-500">{user.email}</div>
+            </div>
           </button>
         </div>
       </aside>
 
       {bannerError && (
-        <div className="flex items-center justify-between border-b border-neutral-200 bg-neutral-100 px-5 py-1.5 text-xs text-black">
+        <div className="fixed left-1/2 top-3 z-40 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-neutral-300 bg-white px-4 py-2 text-xs text-black shadow-md">
           <span>{bannerError}</span>
           <button type="button" onClick={() => setBannerError("")} className="font-medium underline">
             Dismiss
@@ -404,14 +437,21 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* Full-width pure white workspace */}
+      {/* Full-width edge-to-edge workspace */}
       <main className="flex min-h-0 flex-1 flex-col bg-white">
         {tab === "chat" && (
           <ChatWorkbench
             dataset={activeDataset}
             messages={messages}
             sending={sending}
+            mode={mode}
+            canExport={Boolean(activeChatId && messages.length > 0)}
+            exportUrl={activeChatId ? api.exportChatUrl(activeChatId) : null}
             onSend={handleSend}
+            onUploadClick={() => fileRef.current?.click()}
+            onOpenContext={() => setShowContext(true)}
+            onToggleMode={() => setMode((m) => (m === "analyst" ? "executive" : "analyst"))}
+            onOpenTab={(next) => setTab(next)}
           />
         )}
         {tab === "data" && (
