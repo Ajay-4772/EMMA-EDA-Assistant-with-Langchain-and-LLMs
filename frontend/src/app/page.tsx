@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Building2, Download, LogOut, Plus, Trash2, Upload } from "lucide-react";
+import { Building2, Download, LogOut, Menu, Plus, Trash2, Upload, X } from "lucide-react";
 import AuthView from "@/components/AuthView";
 import ChatWorkbench from "@/components/ChatWorkbench";
 import ContextModal from "@/components/ContextModal";
@@ -25,6 +25,7 @@ export default function HomePage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [mode, setMode] = useState<"analyst" | "executive">("analyst");
   const [tab, setTab] = useState<Tab>("chat");
+  const [navOpen, setNavOpen] = useState(false);
   const [showContext, setShowContext] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -69,6 +70,7 @@ export default function HomePage() {
     try {
       const full = await api.getDataset(ds.id);
       setActiveDataset(full);
+      setNavOpen(false);
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : "Failed to load dataset.");
     }
@@ -84,6 +86,7 @@ export default function HomePage() {
       setDatasets((prev) => [uploaded, ...prev]);
       setActiveDataset(uploaded);
       setTab("data");
+      setNavOpen(false);
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : "Upload failed.");
     } finally {
@@ -103,6 +106,7 @@ export default function HomePage() {
         setActiveDataset(ds);
       }
       setTab("chat");
+      setNavOpen(false);
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : "Failed to load chat.");
     }
@@ -112,6 +116,7 @@ export default function HomePage() {
     setActiveChatId(null);
     setMessages([]);
     setTab("chat");
+    setNavOpen(false);
   }
 
   async function handleSend(text: string) {
@@ -153,6 +158,7 @@ export default function HomePage() {
     setActiveChatId(null);
     setMessages([]);
     setTab("chat");
+    setNavOpen(false);
     await handleSend(prompt);
   }
 
@@ -165,6 +171,7 @@ export default function HomePage() {
     setChats([]);
     setMessages([]);
     setActiveChatId(null);
+    setNavOpen(false);
   }
 
   if (checking) {
@@ -180,115 +187,146 @@ export default function HomePage() {
   }
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-white text-black">
-      {/* Single unified top navbar containing all controls */}
-      <header className="flex h-12 shrink-0 items-center justify-between gap-4 border-b border-neutral-200 bg-white px-4">
-        <div className="flex items-center gap-5">
+    <div className="relative flex h-screen flex-col overflow-hidden bg-white text-black">
+      {/* Hidden file input reused by navbar Upload */}
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".csv,.tsv,.parquet,.json,.ndjson,.jsonl,.xlsx,.xls"
+        className="hidden"
+        disabled={uploading}
+        onChange={handleUpload}
+      />
+
+      {/* Ultra-minimal top bar with interactive open/close button */}
+      <header className="flex h-12 shrink-0 items-center justify-between border-b border-neutral-100 bg-white px-4">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setNavOpen((v) => !v)}
+            className="grid h-8 w-8 place-items-center rounded-lg text-black transition hover:bg-neutral-100"
+            aria-label={navOpen ? "Close menu" : "Open menu"}
+            aria-expanded={navOpen}
+          >
+            {navOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+          </button>
           <span className="text-sm font-semibold tracking-tight text-black">EMMA</span>
-          <nav className="flex items-center gap-1 text-xs">
-            {(["chat", "data", "streams"] as Tab[]).map((id) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setTab(id)}
-                className={`rounded-md px-2.5 py-1 font-medium capitalize transition ${
-                  tab === id ? "bg-black text-white" : "text-neutral-600 hover:text-black"
-                }`}
-              >
-                {id === "data" ? "Explorer" : id}
-              </button>
-            ))}
-          </nav>
         </div>
 
-        <div className="flex items-center gap-1 text-xs">
-          <button
-            type="button"
-            onClick={startNewChat}
-            className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-neutral-700 transition hover:bg-neutral-100 hover:text-black"
-            title="New chat"
-          >
-            <Plus className="h-3.5 w-3.5" /> New
-          </button>
-          <label
-            className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 text-neutral-700 transition hover:bg-neutral-100 hover:text-black"
-            title="Upload dataset"
-          >
-            <Upload className="h-3.5 w-3.5" /> {uploading ? "Uploading..." : "Upload"}
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".csv,.tsv,.parquet,.json,.ndjson,.jsonl,.xlsx,.xls"
-              className="hidden"
-              disabled={uploading}
-              onChange={handleUpload}
-            />
-          </label>
-          <button
-            type="button"
-            onClick={() => setShowContext(true)}
-            className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-neutral-700 transition hover:bg-neutral-100 hover:text-black"
-            title="Company context & KPIs"
-          >
-            <Building2 className="h-3.5 w-3.5" /> Context
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode((m) => (m === "analyst" ? "executive" : "analyst"))}
-            className="rounded-md px-2.5 py-1 capitalize text-neutral-700 transition hover:bg-neutral-100 hover:text-black"
-            title="Toggle Analyst / Executive mode"
-          >
-            {mode}
-          </button>
-          {activeChatId && messages.length > 0 && (
-            <a
-              href={api.exportChatUrl(activeChatId)}
-              className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-neutral-700 transition hover:bg-neutral-100 hover:text-black"
-              title="Export Decision Memo"
-            >
-              <Download className="h-3.5 w-3.5" /> Export
-            </a>
-          )}
-          <span className="mx-1.5 h-4 w-px bg-neutral-200" />
-          <span className="hidden text-[11px] text-neutral-500 sm:inline">{user.email}</span>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="rounded-md p-1.5 text-neutral-500 transition hover:bg-neutral-100 hover:text-black"
-            title="Log out"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-          </button>
-        </div>
+        <span className="text-xs capitalize text-neutral-400">
+          {tab === "data" ? "Explorer" : tab}
+        </span>
       </header>
 
-      {bannerError && (
-        <div className="flex items-center justify-between border-b border-neutral-200 bg-neutral-100 px-5 py-1.5 text-xs text-black">
-          <span>{bannerError}</span>
-          <button type="button" onClick={() => setBannerError("")} className="font-medium underline">
-            Dismiss
-          </button>
-        </div>
+      {/* Backdrop when drawer is open */}
+      {navOpen && (
+        <div
+          className="fixed inset-0 top-12 z-30 bg-black/15 transition-opacity"
+          onClick={() => setNavOpen(false)}
+          aria-hidden="true"
+        />
       )}
 
-      {/* Body: box-free sidebar + clean full-height workspace */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <aside className="flex w-56 shrink-0 flex-col space-y-5 overflow-y-auto border-r border-neutral-200 bg-neutral-50/70 px-3 py-4 text-xs">
+      {/* Slide-out navbar drawer holding EVERYTHING */}
+      <aside
+        className={`fixed bottom-0 left-0 top-12 z-40 flex w-72 flex-col border-r border-neutral-200 bg-white shadow-xl transition-transform duration-200 ease-out ${
+          navOpen ? "translate-x-0" : "-translate-x-full pointer-events-none"
+        }`}
+      >
+        <div className="flex-1 space-y-5 overflow-y-auto p-4 text-xs">
+          {/* Views */}
+          <div>
+            <div className="mb-1.5 px-2 text-[10px] font-medium uppercase tracking-wider text-neutral-400">
+              Navigate
+            </div>
+            <div className="space-y-0.5">
+              {(["chat", "data", "streams"] as Tab[]).map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    setTab(id);
+                    setNavOpen(false);
+                  }}
+                  className={`w-full rounded-lg px-2.5 py-2 text-left text-sm font-medium capitalize transition ${
+                    tab === id ? "bg-black text-white" : "text-neutral-700 hover:bg-neutral-100 hover:text-black"
+                  }`}
+                >
+                  {id === "data" ? "Explorer" : id}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Actions */}
+          <div>
+            <div className="mb-1.5 px-2 text-[10px] font-medium uppercase tracking-wider text-neutral-400">
+              Actions
+            </div>
+            <div className="space-y-0.5">
+              <button
+                type="button"
+                onClick={startNewChat}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-neutral-800 transition hover:bg-neutral-100"
+              >
+                <Plus className="h-4 w-4" /> New chat
+              </button>
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => fileRef.current?.click()}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-neutral-800 transition hover:bg-neutral-100 disabled:opacity-40"
+              >
+                <Upload className="h-4 w-4" /> {uploading ? "Uploading..." : "Upload dataset"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowContext(true);
+                  setNavOpen(false);
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-neutral-800 transition hover:bg-neutral-100"
+              >
+                <Building2 className="h-4 w-4" /> Company context
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode((m) => (m === "analyst" ? "executive" : "analyst"))}
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-neutral-800 transition hover:bg-neutral-100"
+              >
+                <span>Mode</span>
+                <span className="rounded bg-neutral-100 px-2 py-0.5 text-[11px] font-medium capitalize text-black">
+                  {mode}
+                </span>
+              </button>
+              {activeChatId && messages.length > 0 && (
+                <a
+                  href={api.exportChatUrl(activeChatId)}
+                  onClick={() => setNavOpen(false)}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-neutral-800 transition hover:bg-neutral-100"
+                >
+                  <Download className="h-4 w-4" /> Export Memo
+                </a>
+              )}
+            </div>
+          </div>
+
+          {/* Chats */}
           <div>
             <div className="mb-1.5 px-2 text-[10px] font-medium uppercase tracking-wider text-neutral-400">
               Chats
             </div>
             <div className="space-y-0.5">
               {chats.length === 0 ? (
-                <p className="px-2 py-1 text-[11px] text-neutral-400">No chats yet</p>
+                <p className="px-2.5 py-1 text-[11px] text-neutral-400">No chats yet</p>
               ) : (
                 chats.map((c) => (
                   <div
                     key={c.id}
-                    className={`group flex items-center justify-between gap-1 rounded-md px-2 py-1.5 transition ${
+                    className={`group flex items-center justify-between gap-1 rounded-lg px-2.5 py-1.5 transition ${
                       activeChatId === c.id && tab === "chat"
-                        ? "bg-neutral-200/70 font-medium text-black"
-                        : "text-neutral-600 hover:bg-neutral-200/40 hover:text-black"
+                        ? "bg-neutral-100 font-medium text-black"
+                        : "text-neutral-600 hover:bg-neutral-50 hover:text-black"
                     }`}
                   >
                     <button
@@ -304,7 +342,7 @@ export default function HomePage() {
                       className="rounded p-0.5 text-neutral-400 opacity-0 transition hover:text-black group-hover:opacity-100"
                       title="Delete chat"
                     >
-                      <Trash2 className="h-3 w-3" />
+                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 ))
@@ -312,23 +350,24 @@ export default function HomePage() {
             </div>
           </div>
 
+          {/* Datasets */}
           <div>
             <div className="mb-1.5 px-2 text-[10px] font-medium uppercase tracking-wider text-neutral-400">
               Datasets
             </div>
             <div className="space-y-0.5">
               {datasets.length === 0 ? (
-                <p className="px-2 py-1 text-[11px] text-neutral-400">No datasets</p>
+                <p className="px-2.5 py-1 text-[11px] text-neutral-400">No datasets</p>
               ) : (
                 datasets.map((ds) => (
                   <button
                     key={ds.id}
                     type="button"
                     onClick={() => selectDataset(ds)}
-                    className={`w-full rounded-md px-2 py-1.5 text-left transition ${
+                    className={`w-full rounded-lg px-2.5 py-1.5 text-left transition ${
                       activeDataset?.id === ds.id
                         ? "bg-black text-white"
-                        : "text-neutral-700 hover:bg-neutral-200/40 hover:text-black"
+                        : "text-neutral-700 hover:bg-neutral-100 hover:text-black"
                     }`}
                   >
                     <div className="truncate font-medium">{ds.name}</div>
@@ -340,37 +379,60 @@ export default function HomePage() {
               )}
             </div>
           </div>
-        </aside>
+        </div>
 
-        <main className="flex min-w-0 flex-1 flex-col bg-white">
-          {tab === "chat" && (
-            <ChatWorkbench
-              dataset={activeDataset}
-              messages={messages}
-              sending={sending}
-              onSend={handleSend}
-            />
-          )}
-          {tab === "data" && (
-            <DataExplorer
-              dataset={activeDataset}
-              connectors={connectors}
-              onDeleted={(id) => {
-                setDatasets((prev) => prev.filter((d) => d.id !== id));
-                if (activeDataset?.id === id) setActiveDataset(null);
-              }}
-            />
-          )}
-          {tab === "streams" && workspace && (
-            <StreamMonitor
-              workspaceId={workspace.id}
-              streams={streams}
-              onStreamCreated={(s) => setStreams((prev) => [s, ...prev])}
-              onInvestigate={handleInvestigateAnomaly}
-            />
-          )}
-        </main>
-      </div>
+        {/* Account footer inside drawer */}
+        <div className="flex items-center justify-between border-t border-neutral-200 px-4 py-3 text-xs">
+          <span className="truncate text-neutral-500">{user.email}</span>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-neutral-700 transition hover:bg-neutral-100 hover:text-black"
+            title="Log out"
+          >
+            <LogOut className="h-3.5 w-3.5" /> Log out
+          </button>
+        </div>
+      </aside>
+
+      {bannerError && (
+        <div className="flex items-center justify-between border-b border-neutral-200 bg-neutral-100 px-5 py-1.5 text-xs text-black">
+          <span>{bannerError}</span>
+          <button type="button" onClick={() => setBannerError("")} className="font-medium underline">
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Full-width pure white workspace */}
+      <main className="flex min-h-0 flex-1 flex-col bg-white">
+        {tab === "chat" && (
+          <ChatWorkbench
+            dataset={activeDataset}
+            messages={messages}
+            sending={sending}
+            onSend={handleSend}
+          />
+        )}
+        {tab === "data" && (
+          <DataExplorer
+            dataset={activeDataset}
+            connectors={connectors}
+            onDeleted={(id) => {
+              setDatasets((prev) => prev.filter((d) => d.id !== id));
+              if (activeDataset?.id === id) setActiveDataset(null);
+            }}
+          />
+        )}
+        {tab === "streams" && workspace && (
+          <StreamMonitor
+            workspaceId={workspace.id}
+            streams={streams}
+            onStreamCreated={(s) => setStreams((prev) => [s, ...prev])}
+            onInvestigate={handleInvestigateAnomaly}
+          />
+        )}
+      </main>
 
       {showContext && workspace && (
         <ContextModal
