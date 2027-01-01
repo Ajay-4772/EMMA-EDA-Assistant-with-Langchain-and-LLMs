@@ -41,6 +41,8 @@ export const api = {
     apiFetch<User>("/auth/signup", { method: "POST", body: JSON.stringify({ name, email, password }) }),
   login: (email: string, password: string) =>
     apiFetch<User>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
+  firebaseLogin: (idToken: string) =>
+    apiFetch<User>("/auth/firebase", { method: "POST", body: JSON.stringify({ id_token: idToken }) }),
   logout: () => apiFetch<{ ok: boolean }>("/auth/logout", { method: "POST" }),
   me: () => apiFetch<User>("/auth/me"),
 

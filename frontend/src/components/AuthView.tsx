@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { api } from "@/lib/api";
+import { isFirebaseConfigured, signInWithGoogleIdToken } from "@/lib/firebase";
 import type { User } from "@/types";
 
 function GoogleIcon() {
@@ -49,6 +50,24 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
     }
   }
 
+  async function handleGoogleSignIn() {
+    setMessage("");
+    if (!isFirebaseConfigured) {
+      setMessage("Google sign-in is not configured yet. Please use email and password.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const idToken = await signInWithGoogleIdToken();
+      const user = await api.firebaseLogin(idToken);
+      onAuthenticated(user);
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Google sign-in failed.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   function switchMode(next: "login" | "signup") {
     setMode(next);
     setMessage("");
@@ -77,10 +96,9 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
 
         <button
           type="button"
-          onClick={() =>
-            setMessage("Google sign-in is not configured in local mode yet. Please use email and password.")
-          }
-          className="press flex w-full items-center justify-center gap-2 rounded-lg border border-neutral-200 bg-white py-2 text-xs font-medium text-neutral-800 hover:bg-neutral-50"
+          disabled={loading}
+          onClick={handleGoogleSignIn}
+          className="press flex w-full items-center justify-center gap-2 rounded-lg border border-neutral-200 bg-white py-2 text-xs font-medium text-neutral-800 hover:bg-neutral-50 disabled:opacity-40"
         >
           <GoogleIcon />
           <span>Continue with Google</span>
