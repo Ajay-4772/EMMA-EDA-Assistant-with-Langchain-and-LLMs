@@ -1,7 +1,8 @@
 import re
 
-import httpx
 from fastapi import APIRouter, Depends, HTTPException, Response, status
+from google.auth.transport import requests as google_requests
+from google.oauth2 import id_token as google_id_token
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -135,21 +136,24 @@ def firebase_auth(payload: FirebaseTokenRequest, response: Response, db: Session
         raise HTTPException(status_code=400, detail="Missing Firebase ID token.")
 
     try:
-        verify_resp = httpx.get(
-            "https://oauth2.googleapis.com/tokeninfo",
-            params={"id_token": token_str},
-            timeout=8.0,
+        claims = google_id_token.verify_firebase_token(
+            token_str,
+            google_requests.Request(),
+            audience=settings.firebase_project_id,
         )
-    except httpx.HTTPError as exc:
-        raise HTTPException(status_code=502, detail="Could not reach Firebase verification endpoint.") from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired Firebase token.",
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Could not verify Firebase token.",
+        ) from exc
 
-    if verify_resp.status_code != 200:
+    if not claims:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired Firebase token.")
-
-    claims = verify_resp.json()
-    expected_iss = f"https://securetoken.google.com/{settings.firebase_project_id}"
-    if claims.get("aud") != settings.firebase_project_id and claims.get("iss") != expected_iss:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Firebase token audience mismatch.")
 
     email = str(claims.get("email") or "").strip().lower()
     if not email:

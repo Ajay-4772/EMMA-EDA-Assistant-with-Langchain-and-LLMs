@@ -1,36 +1,62 @@
 import { getApps, initializeApp, type FirebaseApp } from "firebase/app";
 import {
   GoogleAuthProvider,
+  browserLocalPersistence,
   getAuth,
   getRedirectResult,
+  setPersistence,
   signInWithPopup,
   signInWithRedirect,
   type Auth,
 } from "firebase/auth";
 
-const firebaseConfig = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "",
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "",
-  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "",
-  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || "",
-};
+const rawAuthDomain = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "";
+const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "";
+
+function resolveAuthDomain(): string {
+  // Use the current origin as authDomain in production so Firebase redirect auth runs
+  // first-party through next.config.js's /__/auth/:path* rewrite (prevents Chrome/Brave
+  // third-party storage partitioning from silently dropping getRedirectResult()).
+  if (
+    typeof window !== "undefined" &&
+    window.location.protocol === "https:" &&
+    window.location.hostname !== "localhost" &&
+    window.location.hostname !== "127.0.0.1"
+  ) {
+    return window.location.host;
+  }
+  return rawAuthDomain;
+}
 
 export const isFirebaseConfigured = Boolean(
-  firebaseConfig.apiKey && firebaseConfig.authDomain && firebaseConfig.projectId && firebaseConfig.appId
+  process.env.NEXT_PUBLIC_FIREBASE_API_KEY &&
+    (rawAuthDomain || typeof window !== "undefined") &&
+    projectId &&
+    process.env.NEXT_PUBLIC_FIREBASE_APP_ID
 );
 
 let cachedApp: FirebaseApp | null = null;
 let cachedAuth: Auth | null = null;
+let redirectPromise: Promise<GoogleAuthResult | null> | null = null;
 
 function getFirebaseAuth(): Auth {
   if (!isFirebaseConfigured) {
     throw new Error("Google sign-in is not configured yet. Add NEXT_PUBLIC_FIREBASE_* variables in Vercel.");
   }
   if (!cachedApp) {
-    cachedApp = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+    cachedApp = getApps().length
+      ? getApps()[0]
+      : initializeApp({
+          apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "",
+          authDomain: resolveAuthDomain(),
+          projectId,
+          appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || "",
+        });
   }
   if (!cachedAuth) {
     cachedAuth = getAuth(cachedApp);
+    // Ensure auth state survives redirects reliably
+    setPersistence(cachedAuth, browserLocalPersistence).catch(() => {});
   }
   return cachedAuth;
 }
@@ -53,19 +79,29 @@ function makeGoogleProvider(): GoogleAuthProvider {
 
 function savePendingMode(mode: GoogleAuthMode): void {
   try {
+    localStorage.setItem(MODE_STORAGE_KEY, mode);
     sessionStorage.setItem(MODE_STORAGE_KEY, mode);
   } catch {
     // ignore storage errors
   }
 }
 
-function readPendingMode(): GoogleAuthMode {
+function peekPendingMode(): GoogleAuthMode | null {
   try {
-    const val = sessionStorage.getItem(MODE_STORAGE_KEY);
-    sessionStorage.removeItem(MODE_STORAGE_KEY);
-    return val === "signup" ? "signup" : "login";
+    const val = sessionStorage.getItem(MODE_STORAGE_KEY) || localStorage.getItem(MODE_STORAGE_KEY);
+    if (val === "signup" || val === "login") return val;
+    return null;
   } catch {
-    return "login";
+    return null;
+  }
+}
+
+function clearPendingMode(): void {
+  try {
+    sessionStorage.removeItem(MODE_STORAGE_KEY);
+    localStorage.removeItem(MODE_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
   }
 }
 
@@ -74,7 +110,7 @@ export async function signInWithGoogleIdToken(mode: GoogleAuthMode): Promise<Goo
   const provider = makeGoogleProvider();
 
   // Some browsers/extensions override or disable window.open, causing signInWithPopup
-  // to throw "window.open is not a function". Fall back cleanly to redirect flow.
+  // to throw "window.open is not a function". Fall back cleanly to first-party redirect flow.
   const canPopup = typeof window !== "undefined" && typeof window.open === "function";
   if (!canPopup) {
     savePendingMode(mode);
@@ -85,6 +121,7 @@ export async function signInWithGoogleIdToken(mode: GoogleAuthMode): Promise<Goo
   try {
     const cred = await signInWithPopup(auth, provider);
     const idToken = await cred.user.getIdToken();
+    clearPendingMode();
     return {
       idToken,
       displayName: cred.user.displayName || null,
@@ -106,15 +143,51 @@ export async function signInWithGoogleIdToken(mode: GoogleAuthMode): Promise<Goo
   }
 }
 
-export async function consumeGoogleRedirectIdToken(): Promise<GoogleAuthResult | null> {
-  if (!isFirebaseConfigured) return null;
-  const auth = getFirebaseAuth();
-  const cred = await getRedirectResult(auth);
-  if (!cred) return null;
-  const idToken = await cred.user.getIdToken();
-  return {
-    idToken,
-    displayName: cred.user.displayName || null,
-    mode: readPendingMode(),
-  };
+export function consumeGoogleRedirectIdToken(): Promise<GoogleAuthResult | null> {
+  // Singleton guard prevents React StrictMode double-mounts from consuming the redirect twice.
+  if (redirectPromise) return redirectPromise;
+
+  redirectPromise = (async () => {
+    if (!isFirebaseConfigured) return null;
+    const pendingMode = peekPendingMode();
+    const auth = getFirebaseAuth();
+    try {
+      const cred = await getRedirectResult(auth);
+      if (cred?.user) {
+        const idToken = await cred.user.getIdToken();
+        const mode = pendingMode || "login";
+        clearPendingMode();
+        return {
+          idToken,
+          displayName: cred.user.displayName || null,
+          mode,
+        };
+      }
+
+      // If we know a redirect was just started, check auth.currentUser as fallback
+      // before surfacing an explicit error instead of silently looping back to login.
+      if (pendingMode) {
+        await auth.authStateReady();
+        if (auth.currentUser) {
+          const idToken = await auth.currentUser.getIdToken();
+          clearPendingMode();
+          return {
+            idToken,
+            displayName: auth.currentUser.displayName || null,
+            mode: pendingMode,
+          };
+        }
+        clearPendingMode();
+        throw new Error(
+          "Google redirect completed without returning a session. Please allow popups or third-party cookies for this site, or sign up with email and password."
+        );
+      }
+      return null;
+    } catch (err) {
+      clearPendingMode();
+      throw err;
+    }
+  })();
+
+  return redirectPromise;
 }
