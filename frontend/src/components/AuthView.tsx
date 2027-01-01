@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, Eye, EyeOff } from "lucide-react";
 import { api } from "@/lib/api";
-import { isFirebaseConfigured, signInWithGoogleIdToken } from "@/lib/firebase";
+import { consumeGoogleRedirectIdToken, isFirebaseConfigured, signInWithGoogleIdToken } from "@/lib/firebase";
 import type { User } from "@/types";
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -84,6 +84,28 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
     }
   }
 
+  useEffect(() => {
+    let active = true;
+    consumeGoogleRedirectIdToken()
+      .then(async (idToken) => {
+        if (!active || !idToken) return;
+        setStatus("loading");
+        const user = await api.firebaseLogin(idToken);
+        if (!active) return;
+        setStatus("success");
+        setTimeout(() => onAuthenticated(user), 450);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setStatus("idle");
+        triggerError(err instanceof Error ? err.message : "Google sign-in failed.");
+      });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   async function handleGoogleSignIn() {
     setMessage("");
     setIsError(false);
@@ -94,6 +116,10 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
     setStatus("loading");
     try {
       const idToken = await signInWithGoogleIdToken();
+      if (!idToken) {
+        // Redirect flow started; browser will navigate to Google.
+        return;
+      }
       const user = await api.firebaseLogin(idToken);
       setStatus("success");
       setTimeout(() => onAuthenticated(user), 650);
@@ -125,18 +151,18 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
           : "Sign up";
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-white px-4 py-6">
+    <main className="flex min-h-screen items-center justify-center bg-[radial-gradient(ellipse_at_top,rgba(59,130,246,0.10),rgba(255,255,255,1)_60%)] px-4 py-6">
       <section
         key={shakeKey}
-        className={`w-full max-w-[348px] rounded-2xl border border-neutral-200 bg-white p-6 shadow-[0_2px_12px_rgba(0,0,0,0.04)] ${
+        className={`w-full max-w-[348px] rounded-2xl border border-slate-200/90 bg-white p-6 shadow-[0_12px_40px_rgba(37,99,235,0.08)] ${
           shakeKey > 0 ? "animate-shake" : "animate-fade-up"
         }`}
       >
         <div className="mb-4 flex items-center justify-center gap-2">
-          <div className="grid h-7 w-7 place-items-center rounded-lg bg-black text-xs font-bold text-white">
+          <div className="grid h-8 w-8 place-items-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-xs font-bold text-white shadow-sm shadow-blue-600/25">
             E
           </div>
-          <span className="text-sm font-semibold tracking-tight text-black">EMMA</span>
+          <span className="text-sm font-semibold tracking-tight text-slate-900">EMMA</span>
         </div>
 
         <div className="mb-4 text-center">
