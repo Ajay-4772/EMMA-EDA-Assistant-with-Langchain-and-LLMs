@@ -204,10 +204,6 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
           </button>
         </form>
       </section>
-
-      <p className="relative z-10 mt-6 text-xs text-neutral-400">
-        HttpOnly sessions · Local-first DuckDB · Open source
-      </p>
     </main>
   );
 }
