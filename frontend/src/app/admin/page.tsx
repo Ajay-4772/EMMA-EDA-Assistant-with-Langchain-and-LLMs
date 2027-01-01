@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, Eye, EyeOff, RefreshCw, ShieldAlert, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, Eye, EyeOff, LogOut, RefreshCw, ShieldAlert, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 
 type AdminTab = "overview" | "users" | "audit" | "storage";
@@ -25,6 +25,8 @@ export default function AdminDashboardPage() {
   const [needsUnlock, setNeedsUnlock] = useState(false);
   const [unlockPassword, setUnlockPassword] = useState("");
   const [showUnlockPassword, setShowUnlockPassword] = useState(false);
+  const [shakeKey, setShakeKey] = useState(0);
+  const [loginStatus, setLoginStatus] = useState<"idle" | "loading" | "success">("idle");
   const [busyId, setBusyId] = useState<string | null>(null);
 
   async function loadAll() {
@@ -63,15 +65,30 @@ export default function AdminDashboardPage() {
   async function handleAdminLogin(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    setLoading(true);
+    setLoginStatus("loading");
     try {
-      await api.login(loginEmail, loginPassword);
+      await api.login(loginEmail.trim(), loginPassword);
       setLoginPassword("");
-      await loadAll();
+      setLoginStatus("success");
+      setTimeout(async () => {
+        setLoginStatus("idle");
+        await loadAll();
+      }, 500);
     } catch (err) {
+      setLoginStatus("idle");
       setError(err instanceof Error ? err.message : "Invalid email or password.");
-      setLoading(false);
+      setShakeKey((k) => k + 1);
     }
+  }
+
+  async function handleAdminLogout() {
+    await api.logout();
+    setOverview(null);
+    setUsers([]);
+    setLogs([]);
+    setNeedsLogin(true);
+    setNeedsUnlock(false);
+    setError("");
   }
 
   async function handleUnlock(e: React.FormEvent) {
@@ -130,8 +147,11 @@ export default function AdminDashboardPage() {
     return (
       <main className="flex min-h-screen items-center justify-center bg-white p-6">
         <form
+          key={shakeKey}
           onSubmit={handleAdminLogin}
-          className="animate-fade-up w-full max-w-[340px] space-y-4 rounded-2xl border border-neutral-200 bg-white p-6 shadow-[0_2px_12px_rgba(0,0,0,0.04)]"
+          className={`w-full max-w-[340px] space-y-4 rounded-2xl border border-neutral-200 bg-white p-6 shadow-[0_2px_12px_rgba(0,0,0,0.04)] ${
+            shakeKey > 0 ? "animate-shake" : "animate-fade-up"
+          }`}
         >
           <div className="text-center">
             <div className="mx-auto mb-3 grid h-8 w-8 place-items-center rounded-lg bg-black text-xs font-bold text-white">
@@ -182,13 +202,22 @@ export default function AdminDashboardPage() {
               </button>
             </div>
           </div>
-          {error && <p className="rounded-lg bg-neutral-100 px-3 py-2 text-[11px] text-black">{error}</p>}
+          {error && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-700">{error}</p>}
           <button
             type="submit"
-            disabled={loading}
-            className="press w-full rounded-lg bg-black py-2 text-xs font-medium text-white hover:bg-neutral-800 disabled:opacity-40"
+            disabled={loginStatus !== "idle"}
+            className={`press flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium text-white transition-colors ${
+              loginStatus === "success" ? "bg-emerald-600" : "bg-black hover:bg-neutral-800"
+            } disabled:opacity-75`}
           >
-            {loading ? "Signing in..." : "Sign in to Admin Portal"}
+            {loginStatus === "success" && <Check className="h-3.5 w-3.5" />}
+            <span>
+              {loginStatus === "loading"
+                ? "Signing in..."
+                : loginStatus === "success"
+                  ? "Signed in"
+                  : "Sign in to Admin Portal"}
+            </span>
           </button>
         </form>
       </main>
@@ -296,9 +325,13 @@ export default function AdminDashboardPage() {
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
           </button>
-          <Link href="/" className="text-neutral-500 hover:text-black">
-            Exit
-          </Link>
+          <button
+            type="button"
+            onClick={handleAdminLogout}
+            className="press inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 font-medium text-white hover:bg-red-700"
+          >
+            <LogOut className="h-3.5 w-3.5" /> Logout
+          </button>
         </div>
       </header>
 
@@ -356,7 +389,7 @@ export default function AdminDashboardPage() {
                           p.configured ? "bg-black text-white" : "bg-neutral-100 text-neutral-500"
                         }`}
                       >
-                        {p.configured ? "Ready" : "Off"}
+                        {p.configured ? "Connected" : "Not connected"}
                       </span>
                     </div>
                   ))}
@@ -469,30 +502,46 @@ export default function AdminDashboardPage() {
         )}
 
         {tab === "storage" && overview && (
-          <section className="animate-fade-in space-y-4">
+          <section className="animate-fade-in space-y-5">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <Kpi label="Pooled Free Storage" value={`${overview.storage.pooled_free_gb} GB`} />
-              <Kpi label="CSV-Equivalent (Parquet)" value={`~${overview.storage.estimated_csv_equivalent_gb} GB`} />
+              <Kpi
+                label="Connected Cloud Storage"
+                value={overview.storage.pooled_free_gb > 0 ? `${overview.storage.pooled_free_gb} GB` : "Local only"}
+              />
+              <Kpi
+                label="Parquet Est. Capacity"
+                value={
+                  overview.storage.estimated_csv_equivalent_gb > 0
+                    ? `~${overview.storage.estimated_csv_equivalent_gb} GB`
+                    : "Local disk"
+                }
+              />
               <Kpi label="Active Default" value={overview.storage.active_default} />
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {overview.storage.providers.map((p) => (
-                <div key={p.id} className="rounded-xl border border-neutral-200 bg-white p-4 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-medium text-black">{p.name}</span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                        p.status === "ready" ? "bg-black text-white" : "bg-neutral-100 text-neutral-600"
-                      }`}
-                    >
-                      {p.status}
-                    </span>
+
+            <div>
+              <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-neutral-400">
+                Storage Providers
+              </h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {overview.storage.providers.map((p) => (
+                  <div key={p.id} className="rounded-xl border border-neutral-200 bg-white p-4 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-medium text-black">{p.name}</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                          p.status === "connected" ? "bg-black text-white" : "bg-neutral-100 text-neutral-500"
+                        }`}
+                      >
+                        {p.status === "connected" ? "Connected" : "Not connected"}
+                      </span>
+                    </div>
+                    <div className="mt-1 text-neutral-500">
+                      {p.free_gb > 0 ? `${p.free_gb} GB free tier` : "Local disk"} · {p.egress_cost}
+                    </div>
                   </div>
-                  <div className="mt-1 text-neutral-500">
-                    {p.free_gb > 0 ? `${p.free_gb} GB free` : "Local disk"} · {p.egress_cost}
-                  </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           </section>
         )}

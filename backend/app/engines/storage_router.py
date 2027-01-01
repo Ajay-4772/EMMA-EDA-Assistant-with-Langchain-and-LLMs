@@ -37,7 +37,7 @@ def list_storage_providers() -> dict[str, Any]:
             name="Local Disk (DuckDB Parquet)",
             free_gb=0.0,
             egress_cost="$0",
-            status="ready",
+            status="connected",
             env_vars=[],
             notes="Active local storage with automatic ZSTD Parquet compression.",
         ),
@@ -46,33 +46,35 @@ def list_storage_providers() -> dict[str, Any]:
             name="Cloudflare R2",
             free_gb=10.0,
             egress_cost="$0 egress",
-            status="ready" if r2_ready else "adapter_ready",
+            status="connected" if r2_ready else "not_connected",
             env_vars=["R2_ENDPOINT_URL", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"],
-            notes="Best primary free bucket: S3-compatible with zero bandwidth fees.",
+            notes="Connect via env vars for 10 GB free S3-compatible storage.",
         ),
         StorageProviderInfo(
             id="backblaze_b2",
             name="Backblaze B2",
             free_gb=10.0,
             egress_cost="Free up to 3x stored",
-            status="ready" if b2_ready else "adapter_ready",
+            status="connected" if b2_ready else "not_connected",
             env_vars=["B2_ENDPOINT_URL", "B2_BUCKET", "B2_KEY_ID", "B2_APPLICATION_KEY"],
-            notes="Great secondary S3-compatible bucket for cold/archived datasets.",
+            notes="Connect via env vars for 10 GB free cold/archive storage.",
         ),
         StorageProviderInfo(
             id="supabase_storage",
             name="Supabase Storage",
             free_gb=1.0,
             egress_cost="Free tier quota",
-            status="ready" if sb_ready else "adapter_ready",
+            status="connected" if sb_ready else "not_connected",
             env_vars=["SUPABASE_URL", "SUPABASE_STORAGE_BUCKET", "SUPABASE_SERVICE_ROLE_KEY"],
-            notes="Convenient when already using Supabase free PostgreSQL.",
+            notes="Connect via env vars if using Supabase.",
         ),
     ]
 
-    pooled_free_gb = sum(p.free_gb for p in providers)
+    connected_providers = [p for p in providers if p.status == "connected"]
+    pooled_free_gb = sum(p.free_gb for p in connected_providers)
     return {
         "pooled_free_gb": pooled_free_gb,
+        "connected_count": len(connected_providers),
         "estimated_csv_equivalent_gb": round(pooled_free_gb * 6, 1),
         "active_default": "cloudflare_r2" if r2_ready else ("backblaze_b2" if b2_ready else "local"),
         "providers": [

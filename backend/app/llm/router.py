@@ -27,25 +27,40 @@ class LLMResponse:
     model: str
 
 
+def _ollama_is_reachable() -> bool:
+    if not settings.ollama_enabled:
+        return False
+    try:
+        with httpx.Client(timeout=1.2) as client:
+            r = client.get(f"{settings.ollama_url}/api/tags")
+            return r.status_code == 200
+    except Exception:
+        return False
+
+
 def provider_status() -> list[dict[str, Any]]:
+    ollama_ok = _ollama_is_reachable()
     return [
         {
             "id": "gemini",
             "name": "Google Gemini (Free Tier)",
             "configured": bool(settings.gemini_api_key),
             "model": settings.gemini_model,
+            "status": "connected" if settings.gemini_api_key else "not_configured",
         },
         {
             "id": "groq",
             "name": "Groq (Free Tier)",
             "configured": bool(settings.groq_api_key),
             "model": settings.groq_model,
+            "status": "connected" if settings.groq_api_key else "not_configured",
         },
         {
             "id": "ollama",
             "name": "Ollama (Local Offline)",
-            "configured": settings.ollama_enabled,
+            "configured": ollama_ok,
             "model": settings.ollama_model,
+            "status": "connected" if ollama_ok else "not_connected",
         },
     ]
 

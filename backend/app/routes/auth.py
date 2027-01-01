@@ -8,7 +8,13 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.core.audit import record_audit, verify_audit_chain
-from app.core.security import create_access_token, get_current_user, hash_password, verify_password
+from app.core.security import (
+    create_access_token,
+    create_admin_unlock_token,
+    get_current_user,
+    hash_password,
+    verify_password,
+)
 from app.db.connection import get_db
 from app.db.models import User, Workspace
 
@@ -122,6 +128,22 @@ def login(payload: LoginRequest, response: Response, db: Session = Depends(get_d
 
     token = create_access_token(user)
     _set_session_cookie(response, token)
+    # If logging in as ADMIN and password matches ADMIN_PANEL_PASSWORD (or no separate
+    # admin password is set), issue the unlock cookie immediately so the user isn't prompted twice.
+    if user.role.upper() == "ADMIN" and (
+        not settings.admin_panel_password
+        or hmac.compare_digest(payload.password, settings.admin_panel_password)
+    ):
+        unlock_token = create_admin_unlock_token(user, ttl_seconds=3600)
+        response.set_cookie(
+            key="emma_admin_unlock",
+            value=unlock_token,
+            httponly=True,
+            secure=settings.cookie_secure,
+            samesite="none" if settings.cookie_secure else "lax",
+            max_age=3600,
+            path="/",
+        )
     record_audit(db, action="user.login", target_type="user", target_id=user.id, owner_id=user.id)
     return _user_dict(user)
 
@@ -187,6 +209,7 @@ def firebase_auth(payload: FirebaseTokenRequest, response: Response, db: Session
 @router.post("/logout")
 def logout(response: Response) -> dict:
     response.delete_cookie(key=settings.cookie_name, path="/")
+    response.delete_cookie(key="emma_admin_unlock", path="/")
     return {"ok": True}
 
 

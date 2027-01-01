@@ -350,7 +350,7 @@ def test_auto_parquet_compression_and_storage_providers(tmp_path: Path):
     res = client.get("/api/storage/providers")
     assert res.status_code == 200
     body = res.json()
-    assert body["pooled_free_gb"] >= 21.0
+    assert body["pooled_free_gb"] == 0.0
     ids = {p["id"] for p in body["providers"]}
     assert {"local", "cloudflare_r2", "backblaze_b2", "supabase_storage"}.issubset(ids)
 
