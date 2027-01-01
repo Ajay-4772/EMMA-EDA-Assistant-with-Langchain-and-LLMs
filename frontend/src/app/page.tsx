@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Building2, LogOut, Plus, Trash2, Upload } from "lucide-react";
+import { Building2, Download, LogOut, Plus, Trash2, Upload } from "lucide-react";
 import AuthView from "@/components/AuthView";
 import ChatWorkbench from "@/components/ChatWorkbench";
 import ContextModal from "@/components/ContextModal";
@@ -180,52 +180,100 @@ export default function HomePage() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-white text-black">
-      {/* Clean minimal sidebar */}
-      <aside className="flex w-64 shrink-0 flex-col border-r border-neutral-200 bg-neutral-50">
-        <div className="flex h-14 items-center justify-between border-b border-neutral-200 px-4">
+    <div className="flex h-screen flex-col overflow-hidden bg-white text-black">
+      {/* Single unified top navbar containing all controls */}
+      <header className="flex h-12 shrink-0 items-center justify-between gap-4 border-b border-neutral-200 bg-white px-4">
+        <div className="flex items-center gap-5">
           <span className="text-sm font-semibold tracking-tight text-black">EMMA</span>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="rounded-md p-1.5 text-neutral-500 transition hover:bg-neutral-200/70 hover:text-black"
-            title="Log out"
-          >
-            <LogOut className="h-4 w-4" />
-          </button>
+          <nav className="flex items-center gap-1 text-xs">
+            {(["chat", "data", "streams"] as Tab[]).map((id) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setTab(id)}
+                className={`rounded-md px-2.5 py-1 font-medium capitalize transition ${
+                  tab === id ? "bg-black text-white" : "text-neutral-600 hover:text-black"
+                }`}
+              >
+                {id === "data" ? "Explorer" : id}
+              </button>
+            ))}
+          </nav>
         </div>
 
-        <div className="space-y-2 p-3">
+        <div className="flex items-center gap-1 text-xs">
           <button
             type="button"
             onClick={startNewChat}
-            className="flex w-full items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-black transition hover:border-black"
+            className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-neutral-700 transition hover:bg-neutral-100 hover:text-black"
+            title="New chat"
           >
-            <Plus className="h-3.5 w-3.5" /> New chat
+            <Plus className="h-3.5 w-3.5" /> New
           </button>
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => setShowContext(true)}
-              className="flex items-center justify-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-2.5 py-2 text-[11px] font-medium text-neutral-700 transition hover:border-black hover:text-black"
+          <label
+            className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 text-neutral-700 transition hover:bg-neutral-100 hover:text-black"
+            title="Upload dataset"
+          >
+            <Upload className="h-3.5 w-3.5" /> {uploading ? "Uploading..." : "Upload"}
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".csv,.tsv,.parquet,.json,.ndjson,.jsonl,.xlsx,.xls"
+              className="hidden"
+              disabled={uploading}
+              onChange={handleUpload}
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => setShowContext(true)}
+            className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-neutral-700 transition hover:bg-neutral-100 hover:text-black"
+            title="Company context & KPIs"
+          >
+            <Building2 className="h-3.5 w-3.5" /> Context
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode((m) => (m === "analyst" ? "executive" : "analyst"))}
+            className="rounded-md px-2.5 py-1 capitalize text-neutral-700 transition hover:bg-neutral-100 hover:text-black"
+            title="Toggle Analyst / Executive mode"
+          >
+            {mode}
+          </button>
+          {activeChatId && messages.length > 0 && (
+            <a
+              href={api.exportChatUrl(activeChatId)}
+              className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-neutral-700 transition hover:bg-neutral-100 hover:text-black"
+              title="Export Decision Memo"
             >
-              <Building2 className="h-3.5 w-3.5" /> Context
-            </button>
-            <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-black px-2.5 py-2 text-[11px] font-medium text-white transition hover:bg-neutral-800">
-              <Upload className="h-3.5 w-3.5" /> {uploading ? "..." : "Upload"}
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".csv,.tsv,.parquet,.json,.ndjson,.jsonl,.xlsx,.xls"
-                className="hidden"
-                disabled={uploading}
-                onChange={handleUpload}
-              />
-            </label>
-          </div>
+              <Download className="h-3.5 w-3.5" /> Export
+            </a>
+          )}
+          <span className="mx-1.5 h-4 w-px bg-neutral-200" />
+          <span className="hidden text-[11px] text-neutral-500 sm:inline">{user.email}</span>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="rounded-md p-1.5 text-neutral-500 transition hover:bg-neutral-100 hover:text-black"
+            title="Log out"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+          </button>
         </div>
+      </header>
 
-        <div className="flex-1 space-y-5 overflow-y-auto px-3 py-2 text-xs">
+      {bannerError && (
+        <div className="flex items-center justify-between border-b border-neutral-200 bg-neutral-100 px-5 py-1.5 text-xs text-black">
+          <span>{bannerError}</span>
+          <button type="button" onClick={() => setBannerError("")} className="font-medium underline">
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Body: box-free sidebar + clean full-height workspace */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <aside className="flex w-56 shrink-0 flex-col space-y-5 overflow-y-auto border-r border-neutral-200 bg-neutral-50/70 px-3 py-4 text-xs">
           <div>
             <div className="mb-1.5 px-2 text-[10px] font-medium uppercase tracking-wider text-neutral-400">
               Chats
@@ -237,7 +285,7 @@ export default function HomePage() {
                 chats.map((c) => (
                   <div
                     key={c.id}
-                    className={`group flex items-center justify-between gap-1 rounded-lg px-2 py-1.5 transition ${
+                    className={`group flex items-center justify-between gap-1 rounded-md px-2 py-1.5 transition ${
                       activeChatId === c.id && tab === "chat"
                         ? "bg-neutral-200/70 font-medium text-black"
                         : "text-neutral-600 hover:bg-neutral-200/40 hover:text-black"
@@ -277,7 +325,7 @@ export default function HomePage() {
                     key={ds.id}
                     type="button"
                     onClick={() => selectDataset(ds)}
-                    className={`w-full rounded-lg px-2.5 py-1.5 text-left transition ${
+                    className={`w-full rounded-md px-2 py-1.5 text-left transition ${
                       activeDataset?.id === ds.id
                         ? "bg-black text-white"
                         : "text-neutral-700 hover:bg-neutral-200/40 hover:text-black"
@@ -292,46 +340,13 @@ export default function HomePage() {
               )}
             </div>
           </div>
-        </div>
-      </aside>
+        </aside>
 
-      {/* Main area */}
-      <main className="flex min-w-0 flex-1 flex-col bg-white">
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-neutral-200 px-6">
-          <nav className="flex items-center gap-1 text-xs">
-            {(["chat", "data", "streams"] as Tab[]).map((id) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setTab(id)}
-                className={`rounded-lg px-3 py-1.5 font-medium capitalize transition ${
-                  tab === id ? "bg-black text-white" : "text-neutral-600 hover:bg-neutral-100 hover:text-black"
-                }`}
-              >
-                {id === "data" ? "Explorer" : id}
-              </button>
-            ))}
-          </nav>
-          <span className="text-xs text-neutral-500">{user.email}</span>
-        </header>
-
-        {bannerError && (
-          <div className="flex items-center justify-between border-b border-neutral-200 bg-neutral-100 px-6 py-2 text-xs text-black">
-            <span>{bannerError}</span>
-            <button type="button" onClick={() => setBannerError("")} className="font-medium underline">
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        <div className="flex min-h-0 flex-1 flex-col">
+        <main className="flex min-w-0 flex-1 flex-col bg-white">
           {tab === "chat" && (
             <ChatWorkbench
-              chatId={activeChatId}
               dataset={activeDataset}
               messages={messages}
-              mode={mode}
-              onModeChange={setMode}
               sending={sending}
               onSend={handleSend}
             />
@@ -354,8 +369,8 @@ export default function HomePage() {
               onInvestigate={handleInvestigateAnomaly}
             />
           )}
-        </div>
-      </main>
+        </main>
+      </div>
 
       {showContext && workspace && (
         <ContextModal
