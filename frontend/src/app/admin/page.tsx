@@ -18,6 +18,9 @@ export default function AdminDashboardPage() {
   const [logs, setLogs] = useState<AuditEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [needsLogin, setNeedsLogin] = useState(false);
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
   const [needsUnlock, setNeedsUnlock] = useState(false);
   const [unlockPassword, setUnlockPassword] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -31,19 +34,40 @@ export default function AdminDashboardPage() {
         api.adminUsers(),
         api.adminAuditLogs(50),
       ]);
+      setNeedsLogin(false);
       setNeedsUnlock(false);
       setOverview(ov);
       setUsers(us.users);
       setLogs(al.logs);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Access denied.";
-      if (msg.toLowerCase().includes("unlock required")) {
+      const lower = msg.toLowerCase();
+      if (lower.includes("authentication required") || lower.includes("invalid or expired")) {
+        setNeedsLogin(true);
+        setNeedsUnlock(false);
+        setError("");
+      } else if (lower.includes("unlock required")) {
+        setNeedsLogin(false);
         setNeedsUnlock(true);
         setError("");
       } else {
         setError(msg);
       }
     } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleAdminLogin(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+    try {
+      await api.login(loginEmail, loginPassword);
+      setLoginPassword("");
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Invalid email or password.");
       setLoading(false);
     }
   }
@@ -96,6 +120,65 @@ export default function AdminDashboardPage() {
     return (
       <main className="flex min-h-screen items-center justify-center bg-white text-sm text-neutral-500">
         Loading admin panel...
+      </main>
+    );
+  }
+
+  if (needsLogin && !overview) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-white p-6">
+        <form
+          onSubmit={handleAdminLogin}
+          className="animate-fade-up w-full max-w-[340px] space-y-4 rounded-2xl border border-neutral-200 bg-white p-6 shadow-[0_2px_12px_rgba(0,0,0,0.04)]"
+        >
+          <div className="text-center">
+            <div className="mx-auto mb-3 grid h-8 w-8 place-items-center rounded-lg bg-black text-xs font-bold text-white">
+              E
+            </div>
+            <h1 className="text-lg font-semibold tracking-tight text-black">EMMA Admin Portal</h1>
+            <p className="mt-1 text-xs text-neutral-500">Sign in with your administrator credentials</p>
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="admin-email" className="block text-xs font-medium text-black">
+              Email
+            </label>
+            <input
+              id="admin-email"
+              name="email"
+              type="email"
+              required
+              autoComplete="email"
+              placeholder="admin@company.com"
+              value={loginEmail}
+              onChange={(e) => setLoginEmail(e.target.value)}
+              className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs text-black outline-none focus:border-black"
+            />
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="admin-password" className="block text-xs font-medium text-black">
+              Password
+            </label>
+            <input
+              id="admin-password"
+              name="password"
+              type="password"
+              required
+              autoComplete="current-password"
+              placeholder="Password"
+              value={loginPassword}
+              onChange={(e) => setLoginPassword(e.target.value)}
+              className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs text-black outline-none focus:border-black"
+            />
+          </div>
+          {error && <p className="rounded-lg bg-neutral-100 px-3 py-2 text-[11px] text-black">{error}</p>}
+          <button
+            type="submit"
+            disabled={loading}
+            className="press w-full rounded-lg bg-black py-2 text-xs font-medium text-white hover:bg-neutral-800 disabled:opacity-40"
+          >
+            {loading ? "Signing in..." : "Sign in to Admin Portal"}
+          </button>
+        </form>
       </main>
     );
   }
