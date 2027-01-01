@@ -79,8 +79,7 @@ function makeGoogleProvider(): GoogleAuthProvider {
 
 function savePendingMode(mode: GoogleAuthMode): void {
   try {
-    localStorage.setItem(MODE_STORAGE_KEY, mode);
-    sessionStorage.setItem(MODE_STORAGE_KEY, mode);
+    sessionStorage.setItem(MODE_STORAGE_KEY, JSON.stringify({ mode, ts: Date.now() }));
   } catch {
     // ignore storage errors
   }
@@ -88,8 +87,14 @@ function savePendingMode(mode: GoogleAuthMode): void {
 
 function peekPendingMode(): GoogleAuthMode | null {
   try {
-    const val = sessionStorage.getItem(MODE_STORAGE_KEY) || localStorage.getItem(MODE_STORAGE_KEY);
-    if (val === "signup" || val === "login") return val;
+    const raw = sessionStorage.getItem(MODE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { mode?: string; ts?: number };
+    if (typeof parsed.ts === "number" && Date.now() - parsed.ts > 3 * 60 * 1000) {
+      sessionStorage.removeItem(MODE_STORAGE_KEY);
+      return null;
+    }
+    if (parsed.mode === "signup" || parsed.mode === "login") return parsed.mode;
     return null;
   } catch {
     return null;
