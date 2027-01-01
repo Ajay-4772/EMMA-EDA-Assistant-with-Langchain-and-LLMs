@@ -177,7 +177,13 @@ export default function ChatWorkbench({
   if (isEmpty) {
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center bg-white px-6 pb-20">
-        <h2 className="animate-fade-up text-center text-3xl font-semibold tracking-tight text-black">
+        <div className="animate-fade-up mb-5 flex items-center gap-2.5">
+          <div className="grid h-8 w-8 place-items-center rounded-lg bg-black text-sm font-bold text-white">
+            E
+          </div>
+          <span className="text-base font-semibold tracking-tight text-black">EMMA</span>
+        </div>
+        <h2 className="animate-fade-up text-center text-3xl font-semibold tracking-tight text-black" style={{ animationDelay: "40ms" }}>
           {dataset ? dataset.name : "Where should we begin?"}
         </h2>
         {dataset && (
