@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { api } from "@/lib/api";
 import { isFirebaseConfigured, signInWithGoogleIdToken } from "@/lib/firebase";
 import type { User } from "@/types";
@@ -33,6 +34,7 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -150,18 +152,28 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
             <label htmlFor="auth-password" className="block text-xs font-medium text-black">
               Password
             </label>
-            <input
-              id="auth-password"
-              name="password"
-              type="password"
-              autoComplete={mode === "signup" ? "new-password" : "current-password"}
-              placeholder="Password"
-              required
-              minLength={mode === "signup" ? 8 : 1}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs text-black outline-none transition placeholder:text-neutral-400 focus:border-black"
-            />
+            <div className="relative">
+              <input
+                id="auth-password"
+                name="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                placeholder="Password"
+                required
+                minLength={mode === "signup" ? 8 : 1}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-1.5 pr-9 text-xs text-black outline-none transition placeholder:text-neutral-400 focus:border-black"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-neutral-400 transition hover:text-black"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+              >
+                {showPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              </button>
+            </div>
           </div>
 
           {mode === "login" && (

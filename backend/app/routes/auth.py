@@ -1,3 +1,4 @@
+import hmac
 import re
 
 import httpx
@@ -89,6 +90,28 @@ def signup(payload: SignupRequest, response: Response, db: Session = Depends(get
 def login(payload: LoginRequest, response: Response, db: Session = Depends(get_db)) -> dict:
     email = payload.email.strip().lower()
     user = db.query(User).filter(User.email == email).first()
+
+    # Safe bootstrap: if email is listed in ADMIN_EMAILS and matches ADMIN_PANEL_PASSWORD,
+    # auto-provision the admin account in Neon/Postgres on first login (no hardcoded password).
+    if (
+        not user
+        and email in settings.admin_emails
+        and settings.admin_panel_password
+        and hmac.compare_digest(payload.password, settings.admin_panel_password)
+    ):
+        user = User(
+            email=email,
+            name="Admin",
+            password_hash=hash_password(payload.password),
+            role="ADMIN",
+        )
+        db.add(user)
+        db.flush()
+        db.add(Workspace(owner_id=user.id, name="Admin Workspace"))
+        db.commit()
+        db.refresh(user)
+        record_audit(db, action="admin.bootstrap", target_type="user", target_id=user.id, owner_id=user.id)
+
     if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password.")
 

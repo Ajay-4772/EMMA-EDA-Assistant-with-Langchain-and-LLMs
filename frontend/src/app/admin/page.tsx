@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, RefreshCw, ShieldAlert, Trash2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Eye, EyeOff, RefreshCw, ShieldAlert, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 
 type AdminTab = "overview" | "users" | "audit" | "storage";
@@ -21,8 +21,10 @@ export default function AdminDashboardPage() {
   const [needsLogin, setNeedsLogin] = useState(false);
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [needsUnlock, setNeedsUnlock] = useState(false);
   const [unlockPassword, setUnlockPassword] = useState("");
+  const [showUnlockPassword, setShowUnlockPassword] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   async function loadAll() {
@@ -158,17 +160,27 @@ export default function AdminDashboardPage() {
             <label htmlFor="admin-password" className="block text-xs font-medium text-black">
               Password
             </label>
-            <input
-              id="admin-password"
-              name="password"
-              type="password"
-              required
-              autoComplete="current-password"
-              placeholder="Password"
-              value={loginPassword}
-              onChange={(e) => setLoginPassword(e.target.value)}
-              className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs text-black outline-none focus:border-black"
-            />
+            <div className="relative">
+              <input
+                id="admin-password"
+                name="password"
+                type={showLoginPassword ? "text" : "password"}
+                required
+                autoComplete="current-password"
+                placeholder="Password"
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                className="w-full rounded-lg border border-neutral-200 px-3 py-2 pr-9 text-xs text-black outline-none focus:border-black"
+              />
+              <button
+                type="button"
+                onClick={() => setShowLoginPassword((v) => !v)}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-neutral-400 transition hover:text-black"
+                aria-label={showLoginPassword ? "Hide password" : "Show password"}
+              >
+                {showLoginPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              </button>
+            </div>
           </div>
           {error && <p className="rounded-lg bg-neutral-100 px-3 py-2 text-[11px] text-black">{error}</p>}
           <button
@@ -197,14 +209,24 @@ export default function AdminDashboardPage() {
             <h1 className="text-lg font-semibold text-black">Admin Unlock</h1>
             <p className="mt-1 text-xs text-neutral-500">Enter your dedicated admin panel password.</p>
           </div>
-          <input
-            type="password"
-            required
-            placeholder="Admin password"
-            value={unlockPassword}
-            onChange={(e) => setUnlockPassword(e.target.value)}
-            className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs text-black outline-none focus:border-black"
-          />
+          <div className="relative">
+            <input
+              type={showUnlockPassword ? "text" : "password"}
+              required
+              placeholder="Admin password"
+              value={unlockPassword}
+              onChange={(e) => setUnlockPassword(e.target.value)}
+              className="w-full rounded-lg border border-neutral-200 px-3 py-2 pr-9 text-xs text-black outline-none focus:border-black"
+            />
+            <button
+              type="button"
+              onClick={() => setShowUnlockPassword((v) => !v)}
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-neutral-400 transition hover:text-black"
+              aria-label={showUnlockPassword ? "Hide password" : "Show password"}
+            >
+              {showUnlockPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+            </button>
+          </div>
           {error && <p className="rounded-lg bg-neutral-100 px-3 py-2 text-[11px] text-black">{error}</p>}
           <button
             type="submit"
