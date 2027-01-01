@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, CheckCircle2, Eye, EyeOff, LogOut, RefreshCw, ShieldAlert, Trash2 } from "lucide-react";
+import EmmaLogo from "@/components/EmmaLogo";
 import { api } from "@/lib/api";
 
 type AdminTab = "overview" | "users" | "audit" | "storage";
@@ -154,9 +155,7 @@ export default function AdminDashboardPage() {
           }`}
         >
           <div className="text-center">
-            <div className="mx-auto mb-3 grid h-8 w-8 place-items-center rounded-lg bg-black text-xs font-bold text-white">
-              E
-            </div>
+            <EmmaLogo size={34} className="mx-auto mb-3" />
             <h1 className="text-lg font-semibold tracking-tight text-black">EMMA Admin Portal</h1>
             <p className="mt-1 text-xs text-neutral-500">Sign in with your administrator credentials</p>
           </div>
@@ -232,9 +231,7 @@ export default function AdminDashboardPage() {
           className="animate-fade-up w-full max-w-[340px] space-y-4 rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm"
         >
           <div className="text-center">
-            <div className="mx-auto mb-3 grid h-8 w-8 place-items-center rounded-lg bg-black text-xs font-bold text-white">
-              E
-            </div>
+            <EmmaLogo size={34} className="mx-auto mb-3" />
             <h1 className="text-lg font-semibold text-black">Admin Unlock</h1>
             <p className="mt-1 text-xs text-neutral-500">Enter your dedicated admin panel password.</p>
           </div>
@@ -297,7 +294,7 @@ export default function AdminDashboardPage() {
       <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-neutral-200 bg-white px-6">
         <div className="flex items-center gap-4">
           <Link href="/" className="inline-flex items-center gap-2 text-sm font-semibold text-black">
-            <span className="grid h-7 w-7 place-items-center rounded-lg bg-black text-xs font-bold text-white">E</span>
+            <EmmaLogo size={28} />
             EMMA Admin
           </Link>
           <nav className="flex items-center gap-1 text-xs">

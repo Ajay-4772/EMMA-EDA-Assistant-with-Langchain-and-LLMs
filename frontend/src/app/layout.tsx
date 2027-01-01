@@ -4,6 +4,11 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "EMMA — Data Analytics Assistant",
   description: "Clean, fast AI data analytics workbench powered by DuckDB and verifiable Proof Cards.",
+  icons: {
+    icon: "/emma-logo.svg",
+    shortcut: "/emma-logo.svg",
+    apple: "/emma-logo.svg",
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

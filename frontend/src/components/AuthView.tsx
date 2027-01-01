@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Check, Eye, EyeOff } from "lucide-react";
 import { api } from "@/lib/api";
+import EmmaLogo from "@/components/EmmaLogo";
 import { consumeGoogleRedirectIdToken, isFirebaseConfigured, signInWithGoogleIdToken } from "@/lib/firebase";
 import type { User } from "@/types";
 
@@ -152,18 +153,16 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
           : "Sign up";
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[radial-gradient(ellipse_at_top,rgba(59,130,246,0.10),rgba(255,255,255,1)_60%)] px-4 py-6">
+    <main className="flex min-h-screen items-center justify-center bg-white px-4 py-6">
       <section
         key={shakeKey}
-        className={`w-full max-w-[348px] rounded-2xl border border-slate-200/90 bg-white p-6 shadow-[0_12px_40px_rgba(37,99,235,0.08)] ${
+        className={`w-full max-w-[348px] rounded-2xl border border-neutral-200 bg-white p-6 shadow-[0_8px_30px_rgba(0,0,0,0.05)] ${
           shakeKey > 0 ? "animate-shake" : "animate-fade-up"
         }`}
       >
-        <div className="mb-4 flex items-center justify-center gap-2">
-          <div className="grid h-8 w-8 place-items-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-xs font-bold text-white shadow-sm shadow-blue-600/25">
-            E
-          </div>
-          <span className="text-sm font-semibold tracking-tight text-slate-900">EMMA</span>
+        <div className="mb-4 flex items-center justify-center gap-2.5">
+          <EmmaLogo size={30} />
+          <span className="text-sm font-semibold tracking-tight text-black">EMMA</span>
         </div>
 
         <div className="mb-4 text-center">
