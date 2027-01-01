@@ -55,13 +55,20 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-white px-4 py-10">
-      <section className="animate-fade-up w-full max-w-[400px] rounded-2xl border border-neutral-200 bg-white p-8 shadow-[0_2px_12px_rgba(0,0,0,0.04)]">
-        <div className="mb-6 text-center">
-          <h1 className="text-xl font-semibold tracking-tight text-black">
+    <main className="flex min-h-screen items-center justify-center bg-white px-4 py-6">
+      <section className="animate-fade-up w-full max-w-[340px] rounded-2xl border border-neutral-200 bg-white p-6 shadow-[0_2px_12px_rgba(0,0,0,0.04)]">
+        <div className="mb-4 flex items-center justify-center gap-2">
+          <div className="grid h-7 w-7 place-items-center rounded-lg bg-black text-xs font-bold text-white">
+            E
+          </div>
+          <span className="text-sm font-semibold tracking-tight text-black">EMMA</span>
+        </div>
+
+        <div className="mb-4 text-center">
+          <h1 className="text-lg font-semibold tracking-tight text-black">
             {mode === "login" ? "Login to your account" : "Create your account"}
           </h1>
-          <p className="mt-1.5 text-sm text-neutral-500">
+          <p className="mt-1 text-xs text-neutral-500">
             {mode === "login"
               ? "Enter your email and password to login"
               : "Enter your details to get started"}
@@ -73,22 +80,22 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
           onClick={() =>
             setMessage("Google sign-in is not configured in local mode yet. Please use email and password.")
           }
-          className="press flex w-full items-center justify-center gap-2.5 rounded-lg border border-neutral-200 bg-white py-2.5 text-sm font-medium text-neutral-800 hover:bg-neutral-50"
+          className="press flex w-full items-center justify-center gap-2 rounded-lg border border-neutral-200 bg-white py-2 text-xs font-medium text-neutral-800 hover:bg-neutral-50"
         >
           <GoogleIcon />
           <span>Continue with Google</span>
         </button>
 
-        <div className="my-5 flex items-center gap-3 text-xs text-neutral-400">
+        <div className="my-3.5 flex items-center gap-2.5 text-[11px] text-neutral-400">
           <span className="h-px flex-1 bg-neutral-200" />
           <span>Or continue with email</span>
           <span className="h-px flex-1 bg-neutral-200" />
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-3">
           {mode === "signup" && (
-            <div className="space-y-1.5">
-              <label htmlFor="auth-name" className="block text-sm font-medium text-black">
+            <div className="space-y-1">
+              <label htmlFor="auth-name" className="block text-xs font-medium text-black">
                 Name
               </label>
               <input
@@ -99,13 +106,13 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
                 placeholder="Name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full rounded-lg border border-neutral-200 bg-white px-3.5 py-2 text-sm text-black outline-none transition placeholder:text-neutral-400 focus:border-black"
+                className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs text-black outline-none transition placeholder:text-neutral-400 focus:border-black"
               />
             </div>
           )}
 
-          <div className="space-y-1.5">
-            <label htmlFor="auth-email" className="block text-sm font-medium text-black">
+          <div className="space-y-1">
+            <label htmlFor="auth-email" className="block text-xs font-medium text-black">
               Email
             </label>
             <input
@@ -117,12 +124,12 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-lg border border-neutral-200 bg-white px-3.5 py-2 text-sm text-black outline-none transition placeholder:text-neutral-400 focus:border-black"
+              className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs text-black outline-none transition placeholder:text-neutral-400 focus:border-black"
             />
           </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="auth-password" className="block text-sm font-medium text-black">
+          <div className="space-y-1">
+            <label htmlFor="auth-password" className="block text-xs font-medium text-black">
               Password
             </label>
             <input
@@ -135,7 +142,7 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
               minLength={mode === "signup" ? 8 : 1}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-lg border border-neutral-200 bg-white px-3.5 py-2 text-sm text-black outline-none transition placeholder:text-neutral-400 focus:border-black"
+              className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs text-black outline-none transition placeholder:text-neutral-400 focus:border-black"
             />
           </div>
 
@@ -146,7 +153,7 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
                 onClick={() =>
                   setMessage("Password reset emails are disabled in local mode. Create a new account or reset the local DB.")
                 }
-                className="text-xs font-medium text-black underline underline-offset-4 hover:opacity-70"
+                className="text-[11px] font-medium text-black underline underline-offset-4 hover:opacity-70"
               >
                 Forgot password?
               </button>
@@ -154,7 +161,7 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
           )}
 
           {message && (
-            <p className="animate-fade-in rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs text-neutral-700">
+            <p className="animate-fade-in rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-[11px] text-neutral-700">
               {message}
             </p>
           )}
@@ -162,13 +169,13 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
           <button
             type="submit"
             disabled={loading}
-            className="press w-full rounded-lg bg-black py-2.5 text-sm font-medium text-white hover:bg-neutral-800 disabled:opacity-40"
+            className="press w-full rounded-lg bg-black py-2 text-xs font-medium text-white hover:bg-neutral-800 disabled:opacity-40"
           >
             {loading ? "Please wait..." : mode === "login" ? "Login" : "Sign up"}
           </button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-neutral-500">
+        <p className="mt-4 text-center text-xs text-neutral-500">
           {mode === "login" ? (
             <>
               Don&apos;t have an account?{" "}
