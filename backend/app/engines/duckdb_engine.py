@@ -317,3 +317,99 @@ def profile_and_scan_gaps(file_path: Path, preview_rows: int = 10) -> tuple[dict
         return profile, gaps
     finally:
         conn.close()
+
+
+def run_instant_eda(file_path: Path) -> dict[str, Any]:
+    """Run zero-cost deterministic EDA in DuckDB (summary stats, top categories, correlations)."""
+    conn = duckdb.connect(database=":memory:")
+    try:
+        conn.execute("SET threads = 2")
+        conn.execute("SET memory_limit = '512MB'")
+        _load_file_into_connection(conn, file_path, "data")
+        conn.execute("SET enable_external_access = false")
+
+        row_count = int(conn.execute("SELECT COUNT(*) FROM data").fetchone()[0])
+        schema_rows = conn.execute("DESCRIBE data").fetchall()
+
+        numeric_cols: list[str] = []
+        categorical_cols: list[str] = []
+        for col_name, col_type, *_ in schema_rows:
+            upper = col_type.upper()
+            if any(t in upper for t in ("INT", "DOUBLE", "FLOAT", "DECIMAL", "BIGINT", "REAL")):
+                numeric_cols.append(col_name)
+            elif any(t in upper for t in ("VARCHAR", "CHAR", "TEXT", "BOOL")):
+                categorical_cols.append(col_name)
+
+        numeric_summary: list[dict[str, Any]] = []
+        for col in numeric_cols[:12]:
+            qc = _quote_ident(col)
+            row = conn.execute(
+                f"""
+                SELECT COUNT({qc}), MIN({qc}), MAX({qc}), AVG({qc}),
+                       quantile_cont({qc}, 0.5), quantile_cont({qc}, 0.95), STDDEV({qc})
+                FROM data
+                """
+            ).fetchone()
+            numeric_summary.append({
+                "column": col,
+                "count": int(row[0]),
+                "min": _json_safe(row[1]),
+                "max": _json_safe(row[2]),
+                "mean": _json_safe(row[3]),
+                "median": _json_safe(row[4]),
+                "p95": _json_safe(row[5]),
+                "stddev": _json_safe(row[6]),
+            })
+
+        top_categories: list[dict[str, Any]] = []
+        for col in categorical_cols[:8]:
+            qc = _quote_ident(col)
+            distinct = int(conn.execute(f"SELECT COUNT(DISTINCT {qc}) FROM data").fetchone()[0])
+            if 1 < distinct <= 500:
+                vals = conn.execute(
+                    f"""
+                    SELECT {qc}, COUNT(*) AS cnt
+                    FROM data
+                    WHERE {qc} IS NOT NULL
+                    GROUP BY {qc}
+                    ORDER BY cnt DESC
+                    LIMIT 5
+                    """
+                ).fetchall()
+                top_categories.append({
+                    "column": col,
+                    "distinct_count": distinct,
+                    "top_values": [
+                        {
+                            "value": _json_safe(v[0]),
+                            "count": int(v[1]),
+                            "percent": round(int(v[1]) / max(row_count, 1) * 100, 1),
+                        }
+                        for v in vals
+                    ],
+                })
+
+        correlations: list[dict[str, Any]] = []
+        if row_count >= 5 and len(numeric_cols) >= 2:
+            sample_num = numeric_cols[:8]
+            for i in range(len(sample_num)):
+                for j in range(i + 1, len(sample_num)):
+                    c1, c2 = sample_num[i], sample_num[j]
+                    q1, q2 = _quote_ident(c1), _quote_ident(c2)
+                    try:
+                        r = conn.execute(f"SELECT corr({q1}, {q2}) FROM data").fetchone()[0]
+                        val = _json_safe(r)
+                        if val is not None:
+                            correlations.append({"col_a": c1, "col_b": c2, "r": val})
+                    except Exception:
+                        continue
+            correlations.sort(key=lambda item: abs(item["r"]), reverse=True)
+
+        return {
+            "row_count": row_count,
+            "numeric_summary": numeric_summary,
+            "top_categories": top_categories,
+            "correlations": correlations[:10],
+        }
+    finally:
+        conn.close()

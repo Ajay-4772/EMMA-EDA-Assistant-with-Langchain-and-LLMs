@@ -91,6 +91,26 @@ export const api = {
     }),
   listDatasets: (workspaceId: string) => apiFetch<{ datasets: Dataset[] }>(`/workspaces/${workspaceId}/datasets`),
   getDataset: (datasetId: string) => apiFetch<Dataset>(`/datasets/${datasetId}`),
+  runEda: (datasetId: string) =>
+    apiFetch<{
+      row_count: number;
+      numeric_summary: {
+        column: string;
+        count: number;
+        min: number | null;
+        max: number | null;
+        mean: number | null;
+        median: number | null;
+        p95: number | null;
+        stddev: number | null;
+      }[];
+      top_categories: {
+        column: string;
+        distinct_count: number;
+        top_values: { value: unknown; count: number; percent: number }[];
+      }[];
+      correlations: { col_a: string; col_b: string; r: number }[];
+    }>(`/datasets/${datasetId}/eda`, { method: "POST" }),
   uploadDataset: (workspaceId: string, file: File) => {
     const form = new FormData();
     form.append("workspace_id", workspaceId);

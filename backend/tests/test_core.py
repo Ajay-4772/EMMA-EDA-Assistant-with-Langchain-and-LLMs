@@ -239,4 +239,35 @@ def test_unstructured_log_analysis_and_isolation():
     ).status_code == 404
 
 
+def test_instant_eda_report_and_isolation(tmp_path: Path):
+    client_a = TestClient(app)
+    client_b = TestClient(app)
+
+    client_a.post("/api/auth/signup", json={"name": "EdaA", "email": "edaa@example.com", "password": "Password123!"})
+    ws_a = client_a.get("/api/workspaces").json()["workspaces"][0]["id"]
+    client_b.post("/api/auth/signup", json={"name": "EdaB", "email": "edab@example.com", "password": "Password123!"})
+
+    csv_path = _make_sample_csv(tmp_path)
+    with csv_path.open("rb") as f:
+        up = client_a.post(
+            "/api/datasets/upload",
+            data={"workspace_id": ws_a},
+            files={"file": ("sales.csv", f, "text/csv")},
+        )
+    assert up.status_code == 201
+    ds_id = up.json()["id"]
+
+    # Owner gets full instant EDA report
+    eda = client_a.post(f"/api/datasets/{ds_id}/eda")
+    assert eda.status_code == 200
+    body = eda.json()
+    assert body["row_count"] == 27
+    assert any(c["column"] == "revenue" for c in body["numeric_summary"])
+    assert any(c["column"] == "region" for c in body["top_categories"])
+
+    # Cross-tenant isolation
+    assert client_b.post(f"/api/datasets/{ds_id}/eda").status_code == 404
+
+
+
 

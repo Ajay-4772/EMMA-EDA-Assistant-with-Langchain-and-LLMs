@@ -30,6 +30,25 @@ export default function DataExplorer({ workspaceId, dataset, connectors, onDelet
   const [pgError, setPgError] = useState("");
   const [pgBusy, setPgBusy] = useState(false);
 
+  // Instant zero-cost DuckDB EDA report
+  const [edaReport, setEdaReport] = useState<Awaited<ReturnType<typeof api.runEda>> | null>(null);
+  const [edaBusy, setEdaBusy] = useState(false);
+  const [edaError, setEdaError] = useState("");
+
+  async function handleRunEda() {
+    if (!dataset) return;
+    setEdaBusy(true);
+    setEdaError("");
+    try {
+      const report = await api.runEda(dataset.id);
+      setEdaReport(report);
+    } catch (err) {
+      setEdaError(err instanceof Error ? err.message : "EDA failed.");
+    } finally {
+      setEdaBusy(false);
+    }
+  }
+
   // Unstructured log / text analyzer
   const [logName, setLogName] = useState("app_logs");
   const [logText, setLogText] = useState("");
@@ -251,7 +270,15 @@ export default function DataExplorer({ workspaceId, dataset, connectors, onDelet
             {dataset.row_count.toLocaleString()} rows · {dataset.column_count} columns · {dataset.file_format.toUpperCase()}
           </p>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            disabled={edaBusy}
+            onClick={handleRunEda}
+            className="press rounded-lg bg-black px-3.5 py-2 text-xs font-medium text-white hover:bg-neutral-800 disabled:opacity-40"
+          >
+            {edaBusy ? "Running EDA..." : "Run Full EDA"}
+          </button>
           <div className="text-right">
             <div className="text-[11px] text-neutral-500">Health</div>
             <div className="text-2xl font-semibold leading-none text-black">{dataset.health_score}</div>
@@ -266,6 +293,54 @@ export default function DataExplorer({ workspaceId, dataset, connectors, onDelet
           </button>
         </div>
       </div>
+
+      {edaError && <p className="rounded-lg bg-neutral-100 px-3 py-2 text-xs text-black">{edaError}</p>}
+
+      {edaReport && (
+        <section className="animate-fade-up space-y-4 rounded-xl border border-neutral-200 bg-white p-5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-black">Instant EDA Report (DuckDB · 0 AI tokens)</h3>
+            <span className="text-xs text-neutral-500">{edaReport.row_count.toLocaleString()} rows analyzed</span>
+          </div>
+
+          {edaReport.numeric_summary.length > 0 && (
+            <div>
+              <div className="mb-1.5 text-xs font-medium text-neutral-600">Numeric Summary</div>
+              <DataTable rows={edaReport.numeric_summary} maxHeight="max-h-60" />
+            </div>
+          )}
+
+          {edaReport.correlations.length > 0 && (
+            <div>
+              <div className="mb-1.5 text-xs font-medium text-neutral-600">Top Correlations (Pearson r)</div>
+              <DataTable rows={edaReport.correlations} maxHeight="max-h-56" />
+            </div>
+          )}
+
+          {edaReport.top_categories.length > 0 && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {edaReport.top_categories.map((cat) => (
+                <div key={cat.column} className="rounded-lg border border-neutral-200 p-3 text-xs">
+                  <div className="mb-2 flex items-center justify-between font-medium text-black">
+                    <span>{cat.column}</span>
+                    <span className="text-[11px] font-normal text-neutral-500">{cat.distinct_count} distinct</span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {cat.top_values.map((tv, idx) => (
+                      <div key={idx} className="flex items-center justify-between gap-2">
+                        <span className="truncate text-neutral-700">{String(tv.value)}</span>
+                        <span className="shrink-0 font-mono text-[11px] text-neutral-500">
+                          {tv.count.toLocaleString()} ({tv.percent}%)
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {gaps.length > 0 && (
         <section className="rounded-xl border border-neutral-200 bg-neutral-50 p-4">

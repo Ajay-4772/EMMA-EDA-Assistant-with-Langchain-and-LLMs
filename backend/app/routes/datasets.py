@@ -13,7 +13,7 @@ from app.core.security import get_current_user
 from app.db.connection import get_db
 from app.db.models import Dataset, User, Workspace
 from app.engines.connectors import PostgresReadOnlyConnector, list_connectors_catalog
-from app.engines.duckdb_engine import QuerySafetyError, execute_sandboxed_query, profile_and_scan_gaps
+from app.engines.duckdb_engine import QuerySafetyError, execute_sandboxed_query, profile_and_scan_gaps, run_instant_eda
 from app.engines.text_analyzer import analyze_unstructured_text, save_structured_rows_csv
 from app.services.data_store import save_upload_stream
 
@@ -254,6 +254,24 @@ def get_dataset(
     if not ds:
         raise HTTPException(status_code=404, detail="Dataset not found.")
     return serialize_dataset(ds, include_profile=True)
+
+
+@router.post("/datasets/{dataset_id}/eda")
+def run_dataset_eda(
+    dataset_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Compute instant, zero-LLM-cost statistical EDA in DuckDB."""
+    ds = db.query(Dataset).filter(Dataset.id == dataset_id, Dataset.owner_id == current_user.id).first()
+    if not ds:
+        raise HTTPException(status_code=404, detail="Dataset not found.")
+    try:
+        report = run_instant_eda(Path(ds.file_path))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"EDA failed: {exc}") from exc
+    record_audit(db, action="dataset.eda", target_type="dataset", target_id=ds.id, owner_id=current_user.id)
+    return report
 
 
 @router.post("/datasets/{dataset_id}/query")
