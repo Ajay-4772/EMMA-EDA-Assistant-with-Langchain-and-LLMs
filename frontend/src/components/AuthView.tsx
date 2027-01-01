@@ -59,17 +59,17 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
       {/* Centered modern auth card */}
       <section className="animate-fade-up relative z-10 w-full max-w-[420px] rounded-[24px] border border-neutral-200/90 bg-white p-8 shadow-[0_20px_60px_rgba(0,0,0,0.06)]">
         {/* Brand header */}
-        <div className="mb-6 flex items-center gap-2.5">
+        <div className="mb-6 flex items-center justify-center gap-2.5">
           <div className="grid h-8 w-8 place-items-center rounded-lg bg-black text-sm font-bold text-white">
             E
           </div>
           <span className="text-base font-semibold tracking-tight text-black">EMMA</span>
         </div>
 
-        <h1 className="text-2xl font-semibold tracking-tight text-black">
+        <h1 className="text-center text-2xl font-semibold tracking-tight text-black">
           {mode === "login" ? "Sign in" : "Create account"}
         </h1>
-        <p className="mt-1 text-sm text-neutral-500">
+        <p className="mt-1 text-center text-sm text-neutral-500">
           {mode === "login"
             ? "Access your analytics workspace."
             : "Start analyzing data with DuckDB and AI."}
