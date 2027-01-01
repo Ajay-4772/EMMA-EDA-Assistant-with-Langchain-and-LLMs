@@ -206,26 +206,26 @@ export default function HomePage() {
       />
 
       {/* Minimal floating top-left menu toggle + EMMA wordmark (zero wasted header height) */}
-      <div className="fixed left-3 top-3 z-50 flex items-center gap-2 rounded-xl bg-white/90 px-1.5 py-1 backdrop-blur-sm">
+      <div className="fixed left-3 top-3 z-50 flex items-center gap-2 rounded-xl border border-slate-200/70 bg-white/90 px-1.5 py-1 shadow-sm backdrop-blur-md">
         <button
           type="button"
           onClick={() => {
             setNavOpen((v) => !v);
             setProfileOpen(false);
           }}
-          className="grid h-8 w-8 place-items-center rounded-lg text-black transition hover:bg-neutral-100"
+          className="press grid h-8 w-8 place-items-center rounded-lg text-slate-800 hover:bg-blue-50 hover:text-blue-600"
           aria-label={navOpen ? "Close menu" : "Open menu"}
           aria-expanded={navOpen}
         >
           {navOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
         </button>
-        <span className="pr-1.5 text-sm font-semibold tracking-tight text-black">EMMA</span>
+        <span className="pr-1.5 text-sm font-semibold tracking-tight text-slate-900">EMMA</span>
       </div>
 
-      {/* Backdrop when drawer is open */}
+      {/* Bright airy frosted backdrop when drawer is open */}
       {navOpen && (
         <div
-          className="animate-fade-in fixed inset-0 z-30 bg-black/15"
+          className="animate-fade-in fixed inset-0 z-30 bg-white/55 backdrop-blur-[2px]"
           onClick={() => {
             setNavOpen(false);
             setProfileOpen(false);
@@ -236,13 +236,13 @@ export default function HomePage() {
 
       {/* Slide-out navbar drawer */}
       <aside
-        className={`fixed bottom-0 left-0 top-0 z-40 flex w-72 flex-col border-r border-neutral-200 bg-white pt-14 shadow-xl transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`fixed bottom-0 left-0 top-0 z-40 flex w-72 flex-col border-r border-slate-200/80 bg-white pt-14 shadow-[0_12px_40px_rgba(37,99,235,0.08)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           navOpen ? "translate-x-0" : "-translate-x-full pointer-events-none"
         }`}
       >
         <div className="flex-1 space-y-5 overflow-y-auto px-4 py-3 text-xs">
           <div>
-            <div className="mb-1.5 px-2 text-[10px] font-medium uppercase tracking-wider text-neutral-400">
+            <div className="mb-1.5 px-2 text-[10px] font-medium uppercase tracking-wider text-slate-400">
               Navigate
             </div>
             <div className="space-y-0.5">
@@ -254,8 +254,10 @@ export default function HomePage() {
                     setTab(id);
                     setNavOpen(false);
                   }}
-                  className={`w-full rounded-lg px-2.5 py-2 text-left text-sm font-medium capitalize transition ${
-                    tab === id ? "bg-black text-white" : "text-neutral-700 hover:bg-neutral-100 hover:text-black"
+                  className={`press w-full rounded-xl px-2.5 py-2 text-left text-sm font-medium capitalize ${
+                    tab === id
+                      ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm shadow-blue-600/25"
+                      : "text-slate-700 hover:translate-x-0.5 hover:bg-blue-50 hover:text-blue-700"
                   }`}
                 >
                   {id === "data" ? "Explorer" : id}
@@ -406,22 +408,10 @@ export default function HomePage() {
               >
                 <Building2 className="h-3.5 w-3.5" /> Workspace Context
               </button>
-              {user.role === "ADMIN" && (
-                <a
-                  href="/admin"
-                  onClick={() => {
-                    setProfileOpen(false);
-                    setNavOpen(false);
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-neutral-800 hover:bg-neutral-100"
-                >
-                  <Building2 className="h-3.5 w-3.5" /> Admin Panel
-                </a>
-              )}
               <button
                 type="button"
                 onClick={handleLogout}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-neutral-800 hover:bg-neutral-100"
+                className="press flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-red-600 hover:bg-red-50"
               >
                 <LogOut className="h-3.5 w-3.5" /> Log out
               </button>
@@ -431,14 +421,14 @@ export default function HomePage() {
           <button
             type="button"
             onClick={() => setProfileOpen((v) => !v)}
-            className="flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition hover:bg-neutral-100"
+            className="press flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left hover:bg-blue-50/70"
           >
-            <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-black text-xs font-semibold text-white">
+            <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 text-xs font-semibold text-white shadow-sm">
               {initial}
             </div>
             <div className="min-w-0 flex-1">
-              <div className="truncate text-xs font-medium text-black">{user.name || "User"}</div>
-              <div className="truncate text-[11px] text-neutral-500">{user.email}</div>
+              <div className="truncate text-xs font-medium text-slate-900">{user.name || "User"}</div>
+              <div className="truncate text-[11px] text-slate-500">{user.email}</div>
             </div>
           </button>
         </div>

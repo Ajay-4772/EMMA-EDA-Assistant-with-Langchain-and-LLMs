@@ -1,4 +1,3 @@
-import hmac
 import re
 
 import httpx
@@ -10,7 +9,6 @@ from app.config import settings
 from app.core.audit import record_audit, verify_audit_chain
 from app.core.security import (
     create_access_token,
-    create_admin_unlock_token,
     get_current_user,
     hash_password,
     verify_password,
@@ -59,17 +57,21 @@ def signup(payload: SignupRequest, response: Response, db: Session = Depends(get
     email = payload.email.strip().lower()
     if not EMAIL_RE.match(email):
         raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+    if email in settings.admin_emails:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This email is reserved for the EMMA Admin Portal.",
+        )
     if len(payload.password) < 8:
         raise HTTPException(status_code=400, detail="Password must be at least 8 characters.")
     if db.query(User).filter(User.email == email).first():
         raise HTTPException(status_code=409, detail="Email is already registered.")
 
-    role = "ADMIN" if email in settings.admin_emails else "USER"
     user = User(
         email=email,
         name=payload.name.strip() or email.split("@")[0],
         password_hash=hash_password(payload.password),
-        role=role,
+        role="USER",
     )
     db.add(user)
     db.flush()
@@ -86,7 +88,7 @@ def signup(payload: SignupRequest, response: Response, db: Session = Depends(get
     db.commit()
     db.refresh(user)
 
-    token = create_access_token(user)
+    token = create_access_token(user, scope="user")
     _set_session_cookie(response, token)
     record_audit(db, action="user.signup", target_type="user", target_id=user.id, owner_id=user.id)
     return _user_dict(user)
@@ -95,55 +97,22 @@ def signup(payload: SignupRequest, response: Response, db: Session = Depends(get
 @router.post("/login")
 def login(payload: LoginRequest, response: Response, db: Session = Depends(get_db)) -> dict:
     email = payload.email.strip().lower()
-    user = db.query(User).filter(User.email == email).first()
-
-    # Safe bootstrap: if email is listed in ADMIN_EMAILS and matches ADMIN_PANEL_PASSWORD,
-    # auto-provision the admin account in Neon/Postgres on first login (no hardcoded password).
-    if (
-        not user
-        and email in settings.admin_emails
-        and settings.admin_panel_password
-        and hmac.compare_digest(payload.password, settings.admin_panel_password)
-    ):
-        user = User(
-            email=email,
-            name="Admin",
-            password_hash=hash_password(payload.password),
-            role="ADMIN",
+    if email in settings.admin_emails:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator accounts must sign in through the EMMA Admin Portal.",
         )
-        db.add(user)
-        db.flush()
-        db.add(Workspace(owner_id=user.id, name="Admin Workspace"))
-        db.commit()
-        db.refresh(user)
-        record_audit(db, action="admin.bootstrap", target_type="user", target_id=user.id, owner_id=user.id)
-
+    user = db.query(User).filter(User.email == email).first()
     if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password.")
-
-    if email in settings.admin_emails and user.role != "ADMIN":
-        user.role = "ADMIN"
-        db.commit()
-        db.refresh(user)
-
-    token = create_access_token(user)
-    _set_session_cookie(response, token)
-    # If logging in as ADMIN and password matches ADMIN_PANEL_PASSWORD (or no separate
-    # admin password is set), issue the unlock cookie immediately so the user isn't prompted twice.
-    if user.role.upper() == "ADMIN" and (
-        not settings.admin_panel_password
-        or hmac.compare_digest(payload.password, settings.admin_panel_password)
-    ):
-        unlock_token = create_admin_unlock_token(user, ttl_seconds=3600)
-        response.set_cookie(
-            key="emma_admin_unlock",
-            value=unlock_token,
-            httponly=True,
-            secure=settings.cookie_secure,
-            samesite="none" if settings.cookie_secure else "lax",
-            max_age=3600,
-            path="/",
+    if user.role.upper() == "ADMIN":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator accounts must sign in through the EMMA Admin Portal.",
         )
+
+    token = create_access_token(user, scope="user")
+    _set_session_cookie(response, token)
     record_audit(db, action="user.login", target_type="user", target_id=user.id, owner_id=user.id)
     return _user_dict(user)
 
@@ -183,8 +152,18 @@ def firebase_auth(payload: FirebaseTokenRequest, response: Response, db: Session
     email = str(claims.get("email") or "").strip().lower()
     if not email:
         raise HTTPException(status_code=400, detail="Firebase token does not contain an email address.")
+    if email in settings.admin_emails:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator accounts must sign in through the EMMA Admin Portal.",
+        )
 
     user = db.query(User).filter(User.email == email).first()
+    if user and user.role.upper() == "ADMIN":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator accounts must sign in through the EMMA Admin Portal.",
+        )
     if not user:
         display_name = str(claims.get("name") or email.split("@")[0]).strip()[:120]
         user = User(
@@ -202,14 +181,13 @@ def firebase_auth(payload: FirebaseTokenRequest, response: Response, db: Session
     else:
         record_audit(db, action="user.firebase_login", target_type="user", target_id=user.id, owner_id=user.id)
 
-    _set_session_cookie(response, create_access_token(user))
+    _set_session_cookie(response, create_access_token(user, scope="user"))
     return _user_dict(user)
 
 
 @router.post("/logout")
 def logout(response: Response) -> dict:
     response.delete_cookie(key=settings.cookie_name, path="/")
-    response.delete_cookie(key="emma_admin_unlock", path="/")
     return {"ok": True}
 
 

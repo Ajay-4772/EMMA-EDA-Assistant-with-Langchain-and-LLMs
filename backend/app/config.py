@@ -59,6 +59,7 @@ class Settings:
     jwt_ttl_seconds: int
     cookie_secure: bool
     cookie_name: str
+    admin_cookie_name: str
     llm_provider_order: list[str]
     gemini_api_key: str | None
     gemini_model: str
@@ -120,6 +121,7 @@ def load_settings() -> Settings:
         jwt_ttl_seconds=int(os.getenv("JWT_TTL_SECONDS", "86400")),
         cookie_secure=_bool_env("COOKIE_SECURE", False),
         cookie_name="emma_session",
+        admin_cookie_name="emma_admin_session",
         llm_provider_order=provider_order,
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip() if _has_real_key("GEMINI_API_KEY") else None,
         gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip(),

@@ -87,13 +87,15 @@ export default function ChatWorkbench({
 
   const composer = (
     <div className={`w-full ${isEmpty ? "mx-auto max-w-2xl" : "bg-white px-6 pb-5 pt-2"}`}>
-      <div className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl bg-neutral-100 p-2 transition focus-within:ring-1 focus-within:ring-black">
+      <div className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-[0_6px_28px_rgba(37,99,235,0.08)] transition duration-200 focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-500/10">
         <div ref={menuRef} className="relative shrink-0">
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
             className={`press grid h-9 w-9 place-items-center rounded-xl ${
-              menuOpen ? "bg-black text-white" : "text-neutral-700 hover:bg-neutral-200 hover:text-black"
+              menuOpen
+                ? "bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-sm"
+                : "bg-slate-100 text-slate-700 hover:bg-blue-50 hover:text-blue-600"
             }`}
             aria-label="Open actions menu"
             aria-expanded={menuOpen}
@@ -208,10 +210,10 @@ export default function ChatWorkbench({
           type="button"
           disabled={sending || !input.trim()}
           onClick={() => submit()}
-          className="press grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-black text-white hover:bg-neutral-800 disabled:bg-neutral-300 disabled:text-neutral-500"
+          className="group lift grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-sm shadow-blue-600/25 hover:shadow-md hover:shadow-blue-600/30 disabled:bg-slate-200 disabled:bg-none disabled:text-slate-400 disabled:shadow-none"
           aria-label="Send message"
         >
-          <ArrowUp className="h-4 w-4" />
+          <ArrowUp className="h-4 w-4 transition-transform duration-200 group-hover:-translate-y-0.5" />
         </button>
       </div>
     </div>
@@ -233,20 +235,20 @@ export default function ChatWorkbench({
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className="relative flex min-h-0 flex-1 flex-col items-center justify-center bg-white px-6 pb-20"
+        className="relative flex min-h-0 flex-1 flex-col items-center justify-center bg-[radial-gradient(ellipse_at_top,rgba(59,130,246,0.09),rgba(255,255,255,1)_60%)] px-6 pb-20"
       >
         {dropOverlay}
         <div className="animate-fade-up mb-5 flex items-center gap-2.5">
-          <div className="grid h-8 w-8 place-items-center rounded-lg bg-black text-sm font-bold text-white">
+          <div className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-sm font-bold text-white shadow-md shadow-blue-600/25">
             E
           </div>
-          <span className="text-base font-semibold tracking-tight text-black">EMMA</span>
+          <span className="text-base font-semibold tracking-tight text-slate-900">EMMA</span>
         </div>
-        <h2 className="animate-fade-up text-center text-3xl font-semibold tracking-tight text-black" style={{ animationDelay: "40ms" }}>
+        <h2 className="animate-fade-up text-center text-3xl font-semibold tracking-tight text-slate-900" style={{ animationDelay: "40ms" }}>
           {dataset ? dataset.name : "Where should we begin?"}
         </h2>
         {dataset && (
-          <p className="animate-fade-up mt-2 text-center text-sm text-neutral-500" style={{ animationDelay: "60ms" }}>
+          <p className="animate-fade-up mt-2 text-center text-sm text-slate-500" style={{ animationDelay: "60ms" }}>
             {dataset.row_count.toLocaleString()} rows · Health {dataset.health_score}/100
           </p>
         )}
@@ -254,19 +256,35 @@ export default function ChatWorkbench({
           {composer}
         </div>
         <div
-          className="animate-fade-up mt-5 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-neutral-500"
+          className="animate-fade-up mt-6 flex flex-wrap items-center justify-center gap-2.5 text-xs"
           style={{ animationDelay: "140ms" }}
         >
-          <button type="button" onClick={onUploadClick} className="press inline-flex items-center gap-1.5 hover:text-black">
+          <button
+            type="button"
+            onClick={onUploadClick}
+            className="lift inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 font-medium text-slate-700 shadow-sm hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+          >
             <Upload className="h-3.5 w-3.5" /> Add dataset
           </button>
-          <button type="button" onClick={() => onOpenTab("data")} className="press inline-flex items-center gap-1.5 hover:text-black">
+          <button
+            type="button"
+            onClick={() => onOpenTab("data")}
+            className="lift inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 font-medium text-slate-700 shadow-sm hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+          >
             <Database className="h-3.5 w-3.5" /> Explorer
           </button>
-          <button type="button" onClick={() => onOpenTab("streams")} className="press inline-flex items-center gap-1.5 hover:text-black">
+          <button
+            type="button"
+            onClick={() => onOpenTab("streams")}
+            className="lift inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 font-medium text-slate-700 shadow-sm hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700"
+          >
             <Activity className="h-3.5 w-3.5" /> Streams
           </button>
-          <button type="button" onClick={onOpenContext} className="press inline-flex items-center gap-1.5 hover:text-black">
+          <button
+            type="button"
+            onClick={onOpenContext}
+            className="lift inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 font-medium text-slate-700 shadow-sm hover:border-violet-300 hover:bg-violet-50 hover:text-violet-700"
+          >
             <Building2 className="h-3.5 w-3.5" /> Context
           </button>
         </div>
@@ -287,7 +305,7 @@ export default function ChatWorkbench({
           {messages.map((m) => (
             <div key={m.id} className={`animate-fade-up flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
               {m.role === "user" ? (
-                <div className="max-w-[78%] rounded-2xl bg-black px-4 py-2.5 text-sm leading-relaxed text-white">
+                <div className="max-w-[78%] rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 px-4 py-2.5 text-sm leading-relaxed text-white shadow-sm shadow-blue-600/20">
                   <p className="whitespace-pre-wrap">{m.content}</p>
                 </div>
               ) : (
@@ -314,7 +332,7 @@ export default function ChatWorkbench({
                           key={i}
                           type="button"
                           onClick={() => submit(f)}
-                          className="press rounded-full bg-neutral-100 px-3 py-1 text-[11px] text-neutral-700 hover:-translate-y-0.5 hover:bg-black hover:text-white"
+                          className="lift rounded-full border border-blue-200/80 bg-blue-50/70 px-3 py-1 text-[11px] font-medium text-blue-700 hover:border-blue-600 hover:bg-blue-600 hover:text-white"
                         >
                           {f}
                         </button>

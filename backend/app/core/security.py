@@ -36,12 +36,13 @@ def verify_password(password: str, stored_hash: str) -> bool:
         return False
 
 
-def create_access_token(user: User) -> str:
+def create_access_token(user: User, scope: str = "user") -> str:
     header = {"alg": "HS256", "typ": "JWT"}
     payload = {
         "sub": user.id,
         "email": user.email,
         "role": user.role,
+        "scope": scope,
         "exp": int(time.time()) + settings.jwt_ttl_seconds,
     }
     signing_input = f"{_b64_json(header)}.{_b64_json(payload)}"
@@ -93,6 +94,10 @@ def extract_token(request: Request) -> str | None:
     return None
 
 
+def extract_admin_token(request: Request) -> str | None:
+    return request.cookies.get(settings.admin_cookie_name)
+
+
 def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
     token = extract_token(request)
     if not token:
@@ -101,8 +106,13 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
             detail="Authentication required.",
         )
     payload = decode_access_token(token)
+    if payload.get("scope") == "admin":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required.",
+        )
     user = db.get(User, str(payload.get("sub", "")))
-    if not user:
+    if not user or user.role.upper() == "ADMIN":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found.",
@@ -110,7 +120,29 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
     return user
 
 
-def require_admin(request: Request, current_user: User = Depends(get_current_user)) -> User:
+def get_current_admin_user(request: Request, db: Session = Depends(get_db)) -> User:
+    token = extract_admin_token(request)
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required.",
+        )
+    payload = decode_access_token(token)
+    if payload.get("scope") != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin privileges required.",
+        )
+    user = db.get(User, str(payload.get("sub", "")))
+    if not user or user.role.upper() != "ADMIN":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin privileges required.",
+        )
+    return user
+
+
+def require_admin(request: Request, current_user: User = Depends(get_current_admin_user)) -> User:
     if current_user.role.upper() != "ADMIN":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

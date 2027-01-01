@@ -10,7 +10,14 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.core.audit import record_audit, verify_audit_chain
 from app.core.cache import query_cache
-from app.core.security import create_admin_unlock_token, get_current_user, require_admin
+from app.core.security import (
+    create_access_token,
+    create_admin_unlock_token,
+    get_current_admin_user,
+    hash_password,
+    require_admin,
+    verify_password,
+)
 from app.core.telemetry import telemetry
 from app.db.connection import get_db
 from app.db.models import AuditLog, Chat, Dataset, Message, StreamSource, User, Workspace
@@ -24,15 +31,96 @@ class UpdateRoleRequest(BaseModel):
     role: str  # USER | ADMIN
 
 
+class AdminLoginRequest(BaseModel):
+    email: str
+    password: str
+
+
 class AdminUnlockRequest(BaseModel):
     password: str
+
+
+def _set_admin_cookies(response: Response, user: User, *, unlocked: bool) -> None:
+    admin_token = create_access_token(user, scope="admin")
+    response.set_cookie(
+        key=settings.admin_cookie_name,
+        value=admin_token,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="none" if settings.cookie_secure else "lax",
+        max_age=settings.jwt_ttl_seconds,
+        path="/",
+    )
+    if unlocked:
+        unlock_token = create_admin_unlock_token(user, ttl_seconds=3600)
+        response.set_cookie(
+            key="emma_admin_unlock",
+            value=unlock_token,
+            httponly=True,
+            secure=settings.cookie_secure,
+            samesite="none" if settings.cookie_secure else "lax",
+            max_age=3600,
+            path="/",
+        )
+
+
+@router.post("/login")
+def admin_login(payload: AdminLoginRequest, response: Response, db: Session = Depends(get_db)) -> dict:
+    """Dedicated Admin Portal login — issues isolated emma_admin_session cookie only."""
+    email = payload.email.strip().lower()
+    user = db.query(User).filter(User.email == email).first()
+
+    # Safe bootstrap: auto-provision admin in DB if listed in ADMIN_EMAILS and matches ADMIN_PANEL_PASSWORD
+    if (
+        not user
+        and email in settings.admin_emails
+        and settings.admin_panel_password
+        and hmac.compare_digest(payload.password, settings.admin_panel_password)
+    ):
+        user = User(
+            email=email,
+            name="Admin",
+            password_hash=hash_password(payload.password),
+            role="ADMIN",
+        )
+        db.add(user)
+        db.flush()
+        db.add(Workspace(owner_id=user.id, name="Admin Workspace"))
+        db.commit()
+        db.refresh(user)
+        record_audit(db, action="admin.bootstrap", target_type="user", target_id=user.id, owner_id=user.id)
+
+    if not user or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password.")
+
+    if email in settings.admin_emails and user.role != "ADMIN":
+        user.role = "ADMIN"
+        db.commit()
+        db.refresh(user)
+
+    if user.role.upper() != "ADMIN":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin privileges required.")
+
+    unlocked = not settings.admin_panel_password or hmac.compare_digest(
+        payload.password, settings.admin_panel_password
+    )
+    _set_admin_cookies(response, user, unlocked=unlocked)
+    record_audit(db, action="admin.login", target_type="admin", target_id=user.id, owner_id=user.id)
+    return {"id": user.id, "email": user.email, "name": user.name, "role": user.role}
+
+
+@router.post("/logout")
+def admin_logout(response: Response) -> dict:
+    response.delete_cookie(key=settings.admin_cookie_name, path="/")
+    response.delete_cookie(key="emma_admin_unlock", path="/")
+    return {"ok": True}
 
 
 @router.post("/unlock")
 def admin_unlock(
     payload: AdminUnlockRequest,
     response: Response,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_admin_user),
     db: Session = Depends(get_db),
 ) -> dict:
     """Verify the dedicated ADMIN_PANEL_PASSWORD and issue a 1-hour unlock cookie."""

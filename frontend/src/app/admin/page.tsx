@@ -67,7 +67,7 @@ export default function AdminDashboardPage() {
     setError("");
     setLoginStatus("loading");
     try {
-      await api.login(loginEmail.trim(), loginPassword);
+      await api.adminLogin(loginEmail.trim(), loginPassword);
       setLoginPassword("");
       setLoginStatus("success");
       setTimeout(async () => {
@@ -82,7 +82,7 @@ export default function AdminDashboardPage() {
   }
 
   async function handleAdminLogout() {
-    await api.logout();
+    await api.adminLogout();
     setOverview(null);
     setUsers([]);
     setLogs([]);

@@ -355,28 +355,68 @@ def test_auto_parquet_compression_and_storage_providers(tmp_path: Path):
     assert {"local", "cloudflare_r2", "backblaze_b2", "supabase_storage"}.issubset(ids)
 
 
-def test_admin_panel_rbac_and_user_management():
-    from app.db.models import User
+def test_admin_panel_rbac_and_user_management(monkeypatch):
+    from dataclasses import replace
+
+    from app import config
+    from app.core import security
+    from app.routes import admin as admin_routes, auth as auth_routes
+
+    patched = replace(
+        config.settings,
+        admin_emails={"boss@example.com"},
+        admin_panel_password=None,
+    )
+    monkeypatch.setattr(config, "settings", patched)
+    monkeypatch.setattr(security, "settings", patched)
+    monkeypatch.setattr(admin_routes, "settings", patched)
+    monkeypatch.setattr(auth_routes, "settings", patched)
 
     unauth = TestClient(app)
     assert unauth.get("/api/admin/overview").status_code == 401
 
+    # Public signup rejects reserved admin emails
+    assert (
+        unauth.post("/api/auth/signup", json={"name": "Boss", "email": "boss@example.com", "password": "Password123!"}).status_code
+        == 403
+    )
+
     user_client = TestClient(app)
     user_client.post("/api/auth/signup", json={"name": "Normal", "email": "normal@example.com", "password": "Password123!"})
-    assert user_client.get("/api/admin/overview").status_code == 403
-    assert user_client.get("/api/admin/users").status_code == 403
+    # User cookie (emma_session) never grants access to admin endpoints
+    assert user_client.get("/api/admin/overview").status_code == 401
+    assert user_client.get("/api/admin/users").status_code == 401
 
-    # Create admin user directly in test DB
-    admin_client = TestClient(app)
-    r = admin_client.post("/api/auth/signup", json={"name": "Boss", "email": "boss@example.com", "password": "Password123!"})
-    admin_id = r.json()["id"]
+    # Create admin account in test DB
+    from app.core.security import hash_password
+    from app.db.models import User, Workspace
+
     db = SessionLocal()
     try:
-        boss = db.get(User, admin_id)
-        boss.role = "ADMIN"
+        boss = User(email="boss@example.com", name="Boss", password_hash=hash_password("Password123!"), role="ADMIN")
+        db.add(boss)
+        db.flush()
+        db.add(Workspace(owner_id=boss.id, name="Admin Workspace"))
         db.commit()
+        admin_id = boss.id
     finally:
         db.close()
+
+    # Public login rejects admin accounts
+    public_admin_attempt = TestClient(app)
+    assert (
+        public_admin_attempt.post("/api/auth/login", json={"email": "boss@example.com", "password": "Password123!"}).status_code
+        == 403
+    )
+
+    # Dedicated admin login sets isolated emma_admin_session cookie
+    admin_client = TestClient(app)
+    assert (
+        admin_client.post("/api/admin/login", json={"email": "boss@example.com", "password": "Password123!"}).status_code
+        == 200
+    )
+    # Admin session MUST NOT log in on the public app (/api/auth/me)
+    assert admin_client.get("/api/auth/me").status_code == 401
 
     ov = admin_client.get("/api/admin/overview")
     assert ov.status_code == 200
@@ -399,36 +439,61 @@ def test_admin_panel_password_double_lock(monkeypatch):
 
     from app import config
     from app.core import security
-    from app.db.models import User
-    from app.routes import admin as admin_routes
+    from app.core.security import hash_password
+    from app.db.models import User, Workspace
+    from app.routes import admin as admin_routes, auth as auth_routes
 
-    patched = replace(config.settings, admin_panel_password="SuperSecretAdmin!99")
+    patched = replace(
+        config.settings,
+        admin_emails={"lock@example.com"},
+        admin_panel_password="SuperSecretAdmin!99",
+    )
     monkeypatch.setattr(config, "settings", patched)
     monkeypatch.setattr(security, "settings", patched)
     monkeypatch.setattr(admin_routes, "settings", patched)
+    monkeypatch.setattr(auth_routes, "settings", patched)
 
-    admin_client = TestClient(app)
-    r = admin_client.post("/api/auth/signup", json={"name": "LockAdmin", "email": "lock@example.com", "password": "Password123!"})
-    admin_id = r.json()["id"]
     db = SessionLocal()
     try:
-        u = db.get(User, admin_id)
-        u.role = "ADMIN"
+        u = User(email="lock@example.com", name="LockAdmin", password_hash=hash_password("Password123!"), role="ADMIN")
+        db.add(u)
+        db.flush()
+        db.add(Workspace(owner_id=u.id, name="Admin Workspace"))
         db.commit()
     finally:
         db.close()
 
-    # Blocked without unlock cookie
+    # Different admin login password stays locked until unlocked
+    admin_client = TestClient(app)
+    assert (
+        admin_client.post("/api/admin/login", json={"email": "lock@example.com", "password": "Password123!"}).status_code
+        == 200
+    )
     locked = admin_client.get("/api/admin/overview")
     assert locked.status_code == 403
     assert "unlock" in locked.json()["detail"].lower()
 
-    # Wrong password fails with 401
+    # Wrong unlock password fails with 401
     assert admin_client.post("/api/admin/unlock", json={"password": "wrong"}).status_code == 401
 
-    # Correct password unlocks /api/admin/overview
+    # Correct unlock password unlocks /api/admin/overview
     assert admin_client.post("/api/admin/unlock", json={"password": "SuperSecretAdmin!99"}).status_code == 200
     assert admin_client.get("/api/admin/overview").status_code == 200
+
+    # Safe bootstrap with matching ADMIN_PANEL_PASSWORD unlocks in one step (no double prompt)
+    patched2 = replace(patched, admin_emails={"boot@example.com"})
+    monkeypatch.setattr(config, "settings", patched2)
+    monkeypatch.setattr(security, "settings", patched2)
+    monkeypatch.setattr(admin_routes, "settings", patched2)
+    monkeypatch.setattr(auth_routes, "settings", patched2)
+    boot_client = TestClient(app)
+    assert (
+        boot_client.post("/api/admin/login", json={"email": "boot@example.com", "password": "SuperSecretAdmin!99"}).status_code
+        == 200
+    )
+    assert boot_client.get("/api/admin/overview").status_code == 200
+    # Still isolated from public user app
+    assert boot_client.get("/api/auth/me").status_code == 401
 
 
 

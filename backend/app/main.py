@@ -44,6 +44,7 @@ async def security_and_telemetry_middleware(request: Request, call_next):
         "/api/auth/login",
         "/api/auth/signup",
         "/api/auth/firebase",
+        "/api/admin/login",
         "/api/admin/unlock",
     }:
         client_ip = request.client.host if request.client else "unknown"
