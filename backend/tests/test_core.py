@@ -279,6 +279,32 @@ def test_audit_verify_endpoint():
     assert res.json()["checked"] >= 1
 
 
+def test_telemetry_security_headers_and_multiformat_exports():
+    client = TestClient(app)
+    h = client.get("/health")
+    assert h.status_code == 200
+    assert "x-process-time-ms" in h.headers
+    assert h.headers["x-content-type-options"] == "nosniff"
+    assert h.headers["x-frame-options"] == "DENY"
+
+    m = client.get("/api/metrics")
+    assert m.status_code == 200
+    assert m.json()["requests_total"] >= 1
+
+    client.post("/api/auth/signup", json={"name": "ExpU", "email": "expu@example.com", "password": "Password123!"})
+    ws_id = client.get("/api/workspaces").json()["workspaces"][0]["id"]
+    chat_id = client.post("/api/chats", json={"workspace_id": ws_id, "title": "Export Test"}).json()["id"]
+
+    j = client.get(f"/api/chats/{chat_id}/export?fmt=json")
+    assert j.status_code == 200
+    assert j.json()["title"] == "Export Test"
+
+    h_exp = client.get(f"/api/chats/{chat_id}/export?fmt=html")
+    assert h_exp.status_code == 200
+    assert "<title>EMMA Report" in h_exp.text
+
+
+
 
 
 

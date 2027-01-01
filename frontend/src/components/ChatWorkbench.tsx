@@ -1,27 +1,28 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Activity, ArrowUp, Building2, Database, Download, Plus, Upload } from "lucide-react";
+import { Activity, ArrowUp, Building2, Check, Copy, Database, Download, Plus, Upload } from "lucide-react";
 import type { ChatMessage, Dataset } from "@/types";
 import DataTable from "./DataTable";
 import EChartView from "./EChartView";
+import FormattedText from "./FormattedText";
 import ProofCard from "./ProofCard";
 
 interface Props {
+  chatId: string | null;
   dataset: Dataset | null;
   messages: ChatMessage[];
   sending: boolean;
   mode: "analyst" | "executive";
   canExport: boolean;
-  exportUrl: string | null;
+  exportBaseUrl: string | null;
   onSend: (text: string) => void;
   onUploadClick: () => void;
+  onDropFile: (file: File) => void;
   onOpenContext: () => void;
   onToggleMode: () => void;
   onOpenTab: (tab: "data" | "streams") => void;
 }
-
-const SUGGESTIONS: { label: string; prompt: string }[] = [];
 
 export default function ChatWorkbench({
   dataset,
@@ -29,15 +30,18 @@ export default function ChatWorkbench({
   sending,
   mode,
   canExport,
-  exportUrl,
+  exportBaseUrl,
   onSend,
   onUploadClick,
+  onDropFile,
   onOpenContext,
   onToggleMode,
   onOpenTab,
 }: Props) {
   const [input, setInput] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -55,6 +59,28 @@ export default function ChatWorkbench({
     if (!trimmed || sending) return;
     setInput("");
     onSend(trimmed);
+  }
+
+  async function copyAnswer(id: string, content: string) {
+    await navigator.clipboard.writeText(content);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1500);
+  }
+
+  function handleDragOver(e: React.DragEvent) {
+    e.preventDefault();
+    if (!dragging) setDragging(true);
+  }
+
+  function handleDragLeave(e: React.DragEvent) {
+    if (e.currentTarget === e.target) setDragging(false);
+  }
+
+  function handleDrop(e: React.DragEvent) {
+    e.preventDefault();
+    setDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) onDropFile(file);
   }
 
   const isEmpty = messages.length === 0;
@@ -135,14 +161,31 @@ export default function ChatWorkbench({
                   {mode}
                 </span>
               </button>
-              {canExport && exportUrl && (
-                <a
-                  href={exportUrl}
-                  onClick={() => setMenuOpen(false)}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-neutral-800 hover:bg-neutral-100"
-                >
-                  <Download className="h-3.5 w-3.5" /> Export Memo
-                </a>
+              {canExport && exportBaseUrl && (
+                <>
+                  <div className="my-1 h-px bg-neutral-100" />
+                  <a
+                    href={`${exportBaseUrl}?fmt=md`}
+                    onClick={() => setMenuOpen(false)}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-neutral-800 hover:bg-neutral-100"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Export Markdown (.md)
+                  </a>
+                  <a
+                    href={`${exportBaseUrl}?fmt=html`}
+                    onClick={() => setMenuOpen(false)}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-neutral-800 hover:bg-neutral-100"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Export Report (.html)
+                  </a>
+                  <a
+                    href={`${exportBaseUrl}?fmt=json`}
+                    onClick={() => setMenuOpen(false)}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-neutral-800 hover:bg-neutral-100"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Export Data (.json)
+                  </a>
+                </>
               )}
             </div>
           )}
@@ -168,15 +211,31 @@ export default function ChatWorkbench({
           className="press grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-black text-white hover:bg-neutral-800 disabled:bg-neutral-300 disabled:text-neutral-500"
           aria-label="Send message"
         >
-          <ArrowUp className="h-4 w-4 transition-transform duration-150 group-hover:-translate-y-0.5" />
+          <ArrowUp className="h-4 w-4" />
         </button>
+      </div>
+    </div>
+  );
+
+  const dropOverlay = dragging && (
+    <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-white/85 backdrop-blur-sm">
+      <div className="animate-pop-in rounded-2xl border-2 border-dashed border-black bg-white px-10 py-8 text-center">
+        <Upload className="mx-auto mb-2 h-7 w-7 text-black" />
+        <div className="text-sm font-semibold text-black">Drop your dataset to upload</div>
+        <div className="mt-1 text-xs text-neutral-500">CSV, TSV, Parquet, JSON, or Excel</div>
       </div>
     </div>
   );
 
   if (isEmpty) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center bg-white px-6 pb-20">
+      <div
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        className="relative flex min-h-0 flex-1 flex-col items-center justify-center bg-white px-6 pb-20"
+      >
+        {dropOverlay}
         <div className="animate-fade-up mb-5 flex items-center gap-2.5">
           <div className="grid h-8 w-8 place-items-center rounded-lg bg-black text-sm font-bold text-white">
             E
@@ -187,7 +246,7 @@ export default function ChatWorkbench({
           {dataset ? dataset.name : "Where should we begin?"}
         </h2>
         {dataset && (
-          <p className="animate-fade-up mt-2 text-center text-sm text-neutral-500" style={{ animationDelay: "50ms" }}>
+          <p className="animate-fade-up mt-2 text-center text-sm text-neutral-500" style={{ animationDelay: "60ms" }}>
             {dataset.row_count.toLocaleString()} rows · Health {dataset.health_score}/100
           </p>
         )}
@@ -198,32 +257,16 @@ export default function ChatWorkbench({
           className="animate-fade-up mt-5 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-neutral-500"
           style={{ animationDelay: "140ms" }}
         >
-          <button
-            type="button"
-            onClick={onUploadClick}
-            className="press inline-flex items-center gap-1.5 hover:text-black"
-          >
+          <button type="button" onClick={onUploadClick} className="press inline-flex items-center gap-1.5 hover:text-black">
             <Upload className="h-3.5 w-3.5" /> Add dataset
           </button>
-          <button
-            type="button"
-            onClick={() => onOpenTab("data")}
-            className="press inline-flex items-center gap-1.5 hover:text-black"
-          >
+          <button type="button" onClick={() => onOpenTab("data")} className="press inline-flex items-center gap-1.5 hover:text-black">
             <Database className="h-3.5 w-3.5" /> Explorer
           </button>
-          <button
-            type="button"
-            onClick={() => onOpenTab("streams")}
-            className="press inline-flex items-center gap-1.5 hover:text-black"
-          >
+          <button type="button" onClick={() => onOpenTab("streams")} className="press inline-flex items-center gap-1.5 hover:text-black">
             <Activity className="h-3.5 w-3.5" /> Streams
           </button>
-          <button
-            type="button"
-            onClick={onOpenContext}
-            className="press inline-flex items-center gap-1.5 hover:text-black"
-          >
+          <button type="button" onClick={onOpenContext} className="press inline-flex items-center gap-1.5 hover:text-black">
             <Building2 className="h-3.5 w-3.5" /> Context
           </button>
         </div>
@@ -232,7 +275,13 @@ export default function ChatWorkbench({
   }
 
   return (
-    <div className="animate-fade-in flex min-h-0 flex-1 flex-col bg-white">
+    <div
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className="animate-fade-in relative flex min-h-0 flex-1 flex-col bg-white"
+    >
+      {dropOverlay}
       <div className="flex-1 overflow-y-auto px-6 pb-8 pt-14">
         <div className="mx-auto flex max-w-3xl flex-col gap-6">
           {messages.map((m) => (
@@ -242,9 +291,19 @@ export default function ChatWorkbench({
                   <p className="whitespace-pre-wrap">{m.content}</p>
                 </div>
               ) : (
-                <div className="w-full max-w-full space-y-2">
-                  <div className="text-[11px] font-medium text-neutral-400">EMMA · {m.mode}</div>
-                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-black">{m.content}</p>
+                <div className="group w-full max-w-full space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-medium text-neutral-400">EMMA · {m.mode}</span>
+                    <button
+                      type="button"
+                      onClick={() => copyAnswer(m.id, m.content)}
+                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] text-neutral-400 opacity-0 transition hover:bg-neutral-100 hover:text-black group-hover:opacity-100"
+                    >
+                      {copiedId === m.id ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                      {copiedId === m.id ? "Copied" : "Copy"}
+                    </button>
+                  </div>
+                  <FormattedText text={m.content} />
                   {m.chart && <EChartView spec={m.chart} />}
                   {m.table && m.table.length > 0 && <DataTable rows={m.table} />}
                   {m.proof && <ProofCard proof={m.proof} />}

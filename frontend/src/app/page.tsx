@@ -77,9 +77,8 @@ export default function HomePage() {
     }
   }
 
-  async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file || !workspace) return;
+  async function uploadFile(file: File) {
+    if (!workspace) return;
     setUploading(true);
     setBannerError("");
     try {
@@ -94,6 +93,11 @@ export default function HomePage() {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = "";
     }
+  }
+
+  async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (file) await uploadFile(file);
   }
 
   async function selectChat(chatId: string) {
@@ -441,14 +445,16 @@ export default function HomePage() {
       <main key={tab} className="animate-fade-in flex min-h-0 flex-1 flex-col bg-white">
         {tab === "chat" && (
           <ChatWorkbench
+            chatId={activeChatId}
             dataset={activeDataset}
             messages={messages}
             sending={sending}
             mode={mode}
             canExport={Boolean(activeChatId && messages.length > 0)}
-            exportUrl={activeChatId ? api.exportChatUrl(activeChatId) : null}
+            exportBaseUrl={activeChatId ? `${api.exportChatUrl(activeChatId, "md").replace(/\?fmt=md$/, "")}` : null}
             onSend={handleSend}
             onUploadClick={() => fileRef.current?.click()}
+            onDropFile={uploadFile}
             onOpenContext={() => setShowContext(true)}
             onToggleMode={() => setMode((m) => (m === "analyst" ? "executive" : "analyst"))}
             onOpenTab={(next) => setTab(next)}

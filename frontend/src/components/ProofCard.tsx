@@ -1,11 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, Code2 } from "lucide-react";
+import { Check, ChevronDown, Code2, Copy } from "lucide-react";
 import type { ProofCardData } from "@/types";
 
 export default function ProofCard({ proof }: { proof: ProofCardData }) {
   const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  async function copySql() {
+    if (!proof.sql) return;
+    await navigator.clipboard.writeText(proof.sql);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }
 
   return (
     <div className="mt-3 overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50 text-xs">
@@ -42,8 +50,18 @@ export default function ProofCard({ proof }: { proof: ProofCardData }) {
           <div className="space-y-2.5 border-t border-neutral-200 px-3 py-2.5">
             {proof.sql && (
               <div>
-                <div className="mb-1 flex items-center gap-1 text-[11px] font-medium text-neutral-600">
-                  <Code2 className="h-3.5 w-3.5" /> DuckDB SQL
+                <div className="mb-1 flex items-center justify-between text-[11px] font-medium text-neutral-600">
+                  <span className="flex items-center gap-1">
+                    <Code2 className="h-3.5 w-3.5" /> DuckDB SQL
+                  </span>
+                  <button
+                    type="button"
+                    onClick={copySql}
+                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 hover:bg-neutral-200 hover:text-black"
+                  >
+                    {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                    {copied ? "Copied" : "Copy"}
+                  </button>
                 </div>
                 <pre className="overflow-x-auto rounded-lg bg-black p-2.5 font-mono text-[11px] leading-relaxed text-white">
                   {proof.sql}

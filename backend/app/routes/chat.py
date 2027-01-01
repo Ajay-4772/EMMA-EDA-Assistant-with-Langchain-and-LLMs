@@ -1,7 +1,8 @@
+import html
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.responses import PlainTextResponse
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -194,10 +195,11 @@ def send_message(
 @router.get("/chats/{chat_id}/export")
 def export_decision_memo(
     chat_id: str,
+    fmt: str = Query(default="md", pattern="^(md|json|html)$"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
-) -> PlainTextResponse:
-    """Export a chat thread as a reproducible Markdown Decision Memo with SQL proof & caveats."""
+) -> Response:
+    """Export a chat thread as Markdown (.md), JSON (.json), or printable HTML report (.html)."""
     chat = db.query(Chat).filter(Chat.id == chat_id, Chat.owner_id == current_user.id).first()
     if not chat:
         raise HTTPException(status_code=404, detail="Chat not found.")
@@ -209,6 +211,82 @@ def export_decision_memo(
         .order_by(Message.created_at.asc())
         .all()
     )
+
+    safe_name = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in chat.title)[:48] or "memo"
+    record_audit(db, action="chat.export", target_type="chat", target_id=chat.id, owner_id=current_user.id, detail={"format": fmt})
+
+    if fmt == "json":
+        payload = {
+            "title": chat.title,
+            "workspace": {"name": ws.name if ws else "", "industry": ws.industry if ws else "", "goals": ws.goals if ws else ""},
+            "dataset": (
+                {
+                    "name": dataset.name,
+                    "row_count": dataset.row_count,
+                    "column_count": dataset.column_count,
+                    "health_score": dataset.health_score,
+                }
+                if dataset
+                else None
+            ),
+            "generated_at": utcnow().isoformat(),
+            "messages": [serialize_message(m) for m in msgs],
+        }
+        return JSONResponse(
+            content=payload,
+            headers={"Content-Disposition": f'attachment; filename="emma_{safe_name}.json"'},
+        )
+
+    if fmt == "html":
+        sections: list[str] = []
+        for msg in msgs:
+            role_label = f"Question ({html.escape(msg.mode)})" if msg.role == "user" else "EMMA Analysis"
+            content_html = html.escape(msg.content).replace("\n", "<br>")
+            block = f"<section class='msg {msg.role}'><div class='label'>{role_label}</div><p>{content_html}</p>"
+            proof = json.loads(msg.proof_json) if msg.proof_json else None
+            if proof and proof.get("sql"):
+                block += f"<pre><code>{html.escape(proof['sql'])}</code></pre>"
+            table = json.loads(msg.table_json) if msg.table_json else None
+            if table and isinstance(table, list) and table and isinstance(table[0], dict):
+                cols = list(table[0].keys())
+                thead = "".join(f"<th>{html.escape(str(c))}</th>" for c in cols)
+                tbody = "".join(
+                    "<tr>" + "".join(f"<td>{html.escape(str(r.get(c, '')))}</td>" for c in cols) + "</tr>"
+                    for r in table[:25]
+                )
+                block += f"<table><thead><tr>{thead}</tr></thead><tbody>{tbody}</tbody></table>"
+            block += "</section>"
+            sections.append(block)
+
+        doc = f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>EMMA Report — {html.escape(chat.title)}</title>
+<style>
+  body {{ font-family: Inter, system-ui, sans-serif; max-width: 860px; margin: 40px auto; padding: 0 24px; color: #111; line-height: 1.6; }}
+  h1 {{ font-size: 24px; margin-bottom: 4px; }}
+  .meta {{ color: #666; font-size: 13px; margin-bottom: 24px; border-bottom: 1px solid #e5e5e5; padding-bottom: 16px; }}
+  .msg {{ margin: 20px 0; padding: 16px; border: 1px solid #e5e5e5; border-radius: 12px; }}
+  .msg.user {{ background: #fafafa; }}
+  .label {{ font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: #666; margin-bottom: 6px; }}
+  pre {{ background: #111; color: #fff; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 12px; }}
+  table {{ width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 12px; }}
+  th, td {{ border: 1px solid #e5e5e5; padding: 6px 8px; text-align: left; }}
+  th {{ background: #f5f5f5; }}
+  @media print {{ body {{ margin: 12px; }} }}
+</style>
+</head>
+<body>
+  <h1>{html.escape(chat.title)}</h1>
+  <div class="meta">Workspace: {html.escape(ws.name if ws else 'Unknown')} · Generated: {utcnow().strftime('%Y-%m-%d %H:%M UTC')}</div>
+  {''.join(sections)}
+</body>
+</html>"""
+        return HTMLResponse(
+            content=doc,
+            headers={"Content-Disposition": f'attachment; filename="emma_{safe_name}.html"'},
+        )
 
     lines: list[str] = [
         f"# Decision Memo: {chat.title}",
@@ -258,8 +336,6 @@ def export_decision_memo(
                 lines.append("")
             lines.extend(["---", ""])
 
-    record_audit(db, action="chat.export", target_type="chat", target_id=chat.id, owner_id=current_user.id)
-    safe_name = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in chat.title)[:48] or "memo"
     return PlainTextResponse(
         content="\n".join(lines),
         media_type="text/markdown; charset=utf-8",
