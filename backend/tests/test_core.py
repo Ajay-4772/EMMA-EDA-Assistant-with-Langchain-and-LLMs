@@ -269,5 +269,16 @@ def test_instant_eda_report_and_isolation(tmp_path: Path):
     assert client_b.post(f"/api/datasets/{ds_id}/eda").status_code == 404
 
 
+def test_audit_verify_endpoint():
+    client = TestClient(app)
+    assert client.get("/api/auth/audit/verify").status_code == 401
+    client.post("/api/auth/signup", json={"name": "AuditU", "email": "audit@example.com", "password": "Password123!"})
+    res = client.get("/api/auth/audit/verify")
+    assert res.status_code == 200
+    assert res.json()["valid"] is True
+    assert res.json()["checked"] >= 1
+
+
+
 
 

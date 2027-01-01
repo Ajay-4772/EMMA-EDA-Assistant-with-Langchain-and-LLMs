@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.core.audit import record_audit
+from app.core.audit import record_audit, verify_audit_chain
 from app.core.security import create_access_token, get_current_user, hash_password, verify_password
 from app.db.connection import get_db
 from app.db.models import User, Workspace
@@ -101,3 +101,9 @@ def logout(response: Response) -> dict:
 @router.get("/me")
 def me(current_user: User = Depends(get_current_user)) -> dict:
     return _user_dict(current_user)
+
+
+@router.get("/audit/verify")
+def verify_audit(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """Verify integrity of the append-only SHA-256 hash-chained audit log."""
+    return verify_audit_chain(db)
