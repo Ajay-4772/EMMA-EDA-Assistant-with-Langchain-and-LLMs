@@ -94,7 +94,7 @@ export default function ChatWorkbench({ chatId, dataset, messages, mode, onModeC
         <div className="mx-auto flex max-w-3xl flex-col gap-6">
           {messages.length === 0 ? (
             <div className="animate-fade-up flex min-h-[380px] flex-col items-center justify-center text-center">
-              <div className="mb-5 grid h-14 w-14 animate-orb-drift place-items-center bg-claude-accent text-white shadow-lg shadow-claude-accent/25">
+              <div className="mb-5 grid h-14 w-14 place-items-center rounded-[20px] bg-claude-accent text-white shadow-lg shadow-claude-accent/25 transition-transform duration-500 hover:scale-105">
                 <Sparkles className="h-6 w-6" />
               </div>
               <h2 className="font-serif text-4xl font-normal tracking-tight text-claude-ink sm:text-[42px]">

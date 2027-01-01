@@ -34,7 +34,7 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
 
       <section className="glass-panel animate-scale-in relative z-10 w-full max-w-[420px] rounded-[32px] p-8 sm:p-9">
         <div className="mb-7 text-center">
-          <div className="mx-auto mb-4 grid h-12 w-12 animate-orb-drift place-items-center bg-claude-accent text-lg font-serif font-semibold text-white shadow-md shadow-claude-accent/25">
+          <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-[18px] bg-claude-accent font-serif text-lg font-semibold text-white shadow-md shadow-claude-accent/25 transition-transform duration-500 hover:scale-105">
             E
           </div>
           <h1 className="font-serif text-3xl font-medium tracking-tight text-claude-ink">
@@ -81,7 +81,10 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
           {mode === "signup" && (
             <div className="animate-fade-up">
               <input
+                id="auth-name"
+                name="name"
                 type="text"
+                autoComplete="name"
                 placeholder="Your name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -90,7 +93,10 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
             </div>
           )}
           <input
+            id="auth-email"
+            name="email"
             type="email"
+            autoComplete="email"
             placeholder="Work email"
             required
             value={email}
@@ -98,7 +104,10 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
             className="w-full rounded-2xl border border-claude-border bg-white/80 px-4 py-3 text-sm text-claude-ink outline-none transition placeholder:text-claude-muted/70 focus:border-claude-accent/60 focus:ring-4 focus:ring-claude-accent/10"
           />
           <input
+            id="auth-password"
+            name="password"
             type="password"
+            autoComplete={mode === "signup" ? "new-password" : "current-password"}
             placeholder={mode === "signup" ? "Password (min 8 characters)" : "Password"}
             required
             minLength={mode === "signup" ? 8 : 1}
