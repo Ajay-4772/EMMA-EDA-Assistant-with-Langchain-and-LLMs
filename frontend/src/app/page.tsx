@@ -221,7 +221,7 @@ export default function HomePage() {
       {/* Backdrop when drawer is open */}
       {navOpen && (
         <div
-          className="fixed inset-0 z-30 bg-black/15 transition-opacity"
+          className="animate-fade-in fixed inset-0 z-30 bg-black/15"
           onClick={() => {
             setNavOpen(false);
             setProfileOpen(false);
@@ -232,7 +232,7 @@ export default function HomePage() {
 
       {/* Slide-out navbar drawer */}
       <aside
-        className={`fixed bottom-0 left-0 top-0 z-40 flex w-72 flex-col border-r border-neutral-200 bg-white pt-14 shadow-xl transition-transform duration-200 ease-out ${
+        className={`fixed bottom-0 left-0 top-0 z-40 flex w-72 flex-col border-r border-neutral-200 bg-white pt-14 shadow-xl transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           navOpen ? "translate-x-0" : "-translate-x-full pointer-events-none"
         }`}
       >
@@ -383,7 +383,7 @@ export default function HomePage() {
         {/* Profile footer with interactive popover */}
         <div className="relative border-t border-neutral-200 p-3">
           {profileOpen && (
-            <div className="absolute bottom-16 left-3 right-3 rounded-xl border border-neutral-200 bg-white p-2 text-xs shadow-lg">
+            <div className="animate-pop-in absolute bottom-16 left-3 right-3 origin-bottom rounded-xl border border-neutral-200 bg-white p-2 text-xs shadow-lg">
               <div className="border-b border-neutral-100 px-2.5 py-2">
                 <div className="font-semibold text-black">{user.name || "User"}</div>
                 <div className="truncate text-[11px] text-neutral-500">{user.email}</div>
@@ -438,7 +438,7 @@ export default function HomePage() {
       )}
 
       {/* Full-width edge-to-edge workspace */}
-      <main className="flex min-h-0 flex-1 flex-col bg-white">
+      <main key={tab} className="animate-fade-in flex min-h-0 flex-1 flex-col bg-white">
         {tab === "chat" && (
           <ChatWorkbench
             dataset={activeDataset}

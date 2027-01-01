@@ -33,40 +33,46 @@ export default function ProofCard({ proof }: { proof: ProofCardData }) {
         <ChevronDown className={`h-3.5 w-3.5 text-neutral-500 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
 
-      {open && (
-        <div className="space-y-2.5 border-t border-neutral-200 px-3 py-2.5">
-          {proof.sql && (
-            <div>
-              <div className="mb-1 flex items-center gap-1 text-[11px] font-medium text-neutral-600">
-                <Code2 className="h-3.5 w-3.5" /> DuckDB SQL
+      <div
+        className={`grid transition-all duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+        }`}
+      >
+        <div className="overflow-hidden">
+          <div className="space-y-2.5 border-t border-neutral-200 px-3 py-2.5">
+            {proof.sql && (
+              <div>
+                <div className="mb-1 flex items-center gap-1 text-[11px] font-medium text-neutral-600">
+                  <Code2 className="h-3.5 w-3.5" /> DuckDB SQL
+                </div>
+                <pre className="overflow-x-auto rounded-lg bg-black p-2.5 font-mono text-[11px] leading-relaxed text-white">
+                  {proof.sql}
+                </pre>
               </div>
-              <pre className="overflow-x-auto rounded-lg bg-black p-2.5 font-mono text-[11px] leading-relaxed text-white">
-                {proof.sql}
-              </pre>
-            </div>
-          )}
-          {proof.warnings.length > 0 && (
-            <div>
-              <div className="mb-1 text-[11px] font-medium text-black">Caveats</div>
-              <ul className="list-disc space-y-0.5 pl-4 text-neutral-700">
-                {proof.warnings.map((w, i) => (
-                  <li key={i}>{w}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {proof.assumptions.length > 0 && (
-            <div>
-              <div className="mb-1 text-[11px] font-medium text-neutral-600">Assumptions</div>
-              <ul className="list-disc space-y-0.5 pl-4 text-neutral-600">
-                {proof.assumptions.map((a, i) => (
-                  <li key={i}>{a}</li>
-                ))}
-              </ul>
-            </div>
-          )}
+            )}
+            {proof.warnings.length > 0 && (
+              <div>
+                <div className="mb-1 text-[11px] font-medium text-black">Caveats</div>
+                <ul className="list-disc space-y-0.5 pl-4 text-neutral-700">
+                  {proof.warnings.map((w, i) => (
+                    <li key={i}>{w}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {proof.assumptions.length > 0 && (
+              <div>
+                <div className="mb-1 text-[11px] font-medium text-neutral-600">Assumptions</div>
+                <ul className="list-disc space-y-0.5 pl-4 text-neutral-600">
+                  {proof.assumptions.map((a, i) => (
+                    <li key={i}>{a}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }

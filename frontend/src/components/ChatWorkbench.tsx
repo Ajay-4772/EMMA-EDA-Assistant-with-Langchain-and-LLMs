@@ -70,19 +70,19 @@ export default function ChatWorkbench({
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
-            className={`grid h-9 w-9 place-items-center rounded-xl transition ${
+            className={`press grid h-9 w-9 place-items-center rounded-xl ${
               menuOpen ? "bg-black text-white" : "text-neutral-700 hover:bg-neutral-200 hover:text-black"
             }`}
             aria-label="Open actions menu"
             aria-expanded={menuOpen}
           >
-            <Plus className={`h-4 w-4 transition-transform duration-150 ${menuOpen ? "rotate-45" : ""}`} />
+            <Plus className={`h-4 w-4 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${menuOpen ? "rotate-45" : ""}`} />
           </button>
 
           {menuOpen && (
             <div
-              className={`absolute left-0 z-30 w-56 rounded-xl border border-neutral-200 bg-white p-1.5 text-xs shadow-lg ${
-                isEmpty ? "top-12" : "bottom-12"
+              className={`animate-pop-in absolute left-0 z-30 w-56 rounded-xl border border-neutral-200 bg-white p-1.5 text-xs shadow-lg ${
+                isEmpty ? "top-12 origin-top-left" : "bottom-12 origin-bottom-left"
               }`}
             >
               <button
@@ -169,10 +169,10 @@ export default function ChatWorkbench({
           type="button"
           disabled={sending || !input.trim()}
           onClick={() => submit()}
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-black text-white transition hover:bg-neutral-800 disabled:bg-neutral-300 disabled:text-neutral-500"
+          className="press grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-black text-white hover:bg-neutral-800 disabled:bg-neutral-300 disabled:text-neutral-500"
           aria-label="Send message"
         >
-          <ArrowUp className="h-4 w-4" />
+          <ArrowUp className="h-4 w-4 transition-transform duration-150 group-hover:-translate-y-0.5" />
         </button>
       </div>
     </div>
@@ -181,22 +181,25 @@ export default function ChatWorkbench({
   if (isEmpty) {
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center bg-white px-6 pb-16">
-        <h2 className="text-center text-3xl font-semibold tracking-tight text-black">
+        <h2 className="animate-fade-up text-center text-3xl font-semibold tracking-tight text-black">
           {dataset ? dataset.name : "What can I help you analyze?"}
         </h2>
-        <p className="mt-2 text-center text-sm text-neutral-500">
+        <p className="animate-fade-up mt-2 text-center text-sm text-neutral-500" style={{ animationDelay: "50ms" }}>
           {dataset
             ? `${dataset.row_count.toLocaleString()} rows · Health ${dataset.health_score}/100`
             : "Upload a dataset or start chatting."}
         </p>
-        <div className="mt-6 w-full">{composer}</div>
+        <div className="animate-fade-up mt-6 w-full" style={{ animationDelay: "100ms" }}>
+          {composer}
+        </div>
         <div className="mt-4 flex flex-wrap justify-center gap-2">
-          {SUGGESTIONS.map((s) => (
+          {SUGGESTIONS.map((s, idx) => (
             <button
               key={s}
               type="button"
               onClick={() => submit(s)}
-              className="rounded-full bg-neutral-100 px-4 py-1.5 text-xs font-medium text-neutral-700 transition hover:bg-black hover:text-white"
+              style={{ animationDelay: `${140 + idx * 45}ms` }}
+              className="press animate-fade-up rounded-full bg-neutral-100 px-4 py-1.5 text-xs font-medium text-neutral-700 hover:-translate-y-0.5 hover:bg-black hover:text-white"
             >
               {s}
             </button>
@@ -207,11 +210,11 @@ export default function ChatWorkbench({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-white">
+    <div className="animate-fade-in flex min-h-0 flex-1 flex-col bg-white">
       <div className="flex-1 overflow-y-auto px-6 pb-8 pt-14">
         <div className="mx-auto flex max-w-3xl flex-col gap-6">
           {messages.map((m) => (
-            <div key={m.id} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+            <div key={m.id} className={`animate-fade-up flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
               {m.role === "user" ? (
                 <div className="max-w-[78%] rounded-2xl bg-black px-4 py-2.5 text-sm leading-relaxed text-white">
                   <p className="whitespace-pre-wrap">{m.content}</p>
@@ -230,7 +233,7 @@ export default function ChatWorkbench({
                           key={i}
                           type="button"
                           onClick={() => submit(f)}
-                          className="rounded-full bg-neutral-100 px-3 py-1 text-[11px] text-neutral-700 transition hover:bg-black hover:text-white"
+                          className="press rounded-full bg-neutral-100 px-3 py-1 text-[11px] text-neutral-700 hover:-translate-y-0.5 hover:bg-black hover:text-white"
                         >
                           {f}
                         </button>
@@ -242,7 +245,13 @@ export default function ChatWorkbench({
             </div>
           ))}
 
-          {sending && <div className="text-sm text-neutral-500">Analyzing...</div>}
+          {sending && (
+            <div className="animate-fade-in flex items-center gap-1.5 py-2">
+              <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "0ms" }} />
+              <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "160ms" }} />
+              <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "320ms" }} />
+            </div>
+          )}
         </div>
       </div>
 
