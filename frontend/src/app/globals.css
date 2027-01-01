@@ -3,7 +3,12 @@
 @tailwind utilities;
 
 @layer base {
-  html,
+  html {
+    height: 100%;
+    font-size: 17.5px;
+    background: #ffffff;
+    color: #000000;
+  }
   body {
     height: 100%;
     background: #ffffff;
