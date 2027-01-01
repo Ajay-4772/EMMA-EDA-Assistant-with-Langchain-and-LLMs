@@ -9,6 +9,10 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any
 
+from sqlalchemy import create_engine, inspect, text
+
+from app.engines.duckdb_engine import validate_readonly_sql
+
 
 @dataclass(frozen=True)
 class ConnectorInfo:
@@ -45,9 +49,9 @@ AVAILABLE_CONNECTORS: list[ConnectorInfo] = [
         name="PostgreSQL",
         category="database",
         cost_tier="Free / Self-hosted",
-        status="adapter_stub",
-        description="Read-only SQL pushdown with LIMIT & timeout guards. Install psycopg2-binary to activate.",
-        required_fields=["host", "port", "database", "username", "password"],
+        status="ready",
+        description="Read-only SQL pushdown with LIMIT, statement timeout, and SELECT/WITH guard.",
+        required_fields=["connection_url"],
     ),
     ConnectorInfo(
         id="clickhouse",
@@ -102,6 +106,83 @@ class DataConnector(ABC):
     @abstractmethod
     def execute_readonly(self, sql: str, max_rows: int = 200) -> dict[str, Any]:
         raise NotImplementedError
+
+
+class PostgresReadOnlyConnector(DataConnector):
+    """Read-only SQL pushdown connector for PostgreSQL (and local/Supabase/Neon free tiers)."""
+
+    def __init__(self, connection_url: str, timeout_ms: int = 10_000) -> None:
+        cleaned = connection_url.strip()
+        if not (cleaned.startswith("postgresql://") or cleaned.startswith("postgresql+") or cleaned.startswith("postgres://")):
+            raise ValueError("Only PostgreSQL connection URLs (postgresql://...) are supported.")
+        if cleaned.startswith("postgres://"):
+            cleaned = "postgresql://" + cleaned[len("postgres://") :]
+        self._url = cleaned
+        self._timeout_ms = max(1000, min(timeout_ms, 30_000))
+
+    def _make_engine(self):
+        try:
+            return create_engine(
+                self._url,
+                pool_pre_ping=True,
+                connect_args={"connect_timeout": 8},
+                future=True,
+            )
+        except ModuleNotFoundError as exc:
+            raise RuntimeError(
+                "PostgreSQL driver is not installed. Run `pip install psycopg2-binary` in backend/.venv."
+            ) from exc
+
+    def test_connection(self) -> dict[str, Any]:
+        engine = self._make_engine()
+        try:
+            with engine.connect() as conn:
+                conn.execute(text("SET TRANSACTION READ ONLY"))
+                version = conn.execute(text("SELECT version()")).scalar()
+                tables = inspect(conn).get_table_names()
+                return {
+                    "ok": True,
+                    "version": str(version)[:120] if version else "PostgreSQL",
+                    "table_count": len(tables),
+                    "tables": tables[:50],
+                }
+        finally:
+            engine.dispose()
+
+    def list_tables(self) -> list[str]:
+        engine = self._make_engine()
+        try:
+            with engine.connect() as conn:
+                return inspect(conn).get_table_names()
+        finally:
+            engine.dispose()
+
+    def execute_readonly(self, sql: str, max_rows: int = 200) -> dict[str, Any]:
+        safe_sql = validate_readonly_sql(sql)
+        limit = max(1, min(int(max_rows), 500))
+        engine = self._make_engine()
+        try:
+            with engine.connect() as conn:
+                conn.execute(text("SET TRANSACTION READ ONLY"))
+                conn.execute(text(f"SET LOCAL statement_timeout = {self._timeout_ms}"))
+                wrapped = f"SELECT * FROM ({safe_sql}) AS _emma_pg LIMIT {limit + 1}"
+                result = conn.execute(text(wrapped))
+                columns = list(result.keys())
+                raw_rows = result.fetchall()
+                truncated = len(raw_rows) > limit
+                rows = [
+                    {col: (val if val is None or isinstance(val, (int, float, bool, str)) else str(val)) for col, val in zip(columns, r)}
+                    for r in raw_rows[:limit]
+                ]
+                return {
+                    "sql": safe_sql,
+                    "columns": columns,
+                    "rows": rows,
+                    "row_count": len(rows),
+                    "truncated": truncated,
+                }
+        finally:
+            engine.dispose()
 
 
 def list_connectors_catalog() -> list[dict[str, Any]]:

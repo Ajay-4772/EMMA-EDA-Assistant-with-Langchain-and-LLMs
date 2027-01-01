@@ -9,7 +9,7 @@ from app.core.audit import record_audit
 from app.core.security import get_current_user
 from app.db.connection import get_db
 from app.db.models import Dataset, User, Workspace
-from app.engines.connectors import list_connectors_catalog
+from app.engines.connectors import PostgresReadOnlyConnector, list_connectors_catalog
 from app.engines.duckdb_engine import QuerySafetyError, execute_sandboxed_query, profile_and_scan_gaps
 from app.services.data_store import save_upload_stream
 
@@ -18,6 +18,16 @@ router = APIRouter(tags=["datasets"])
 
 class SqlQueryRequest(BaseModel):
     sql: str
+
+
+class PostgresConnectRequest(BaseModel):
+    connection_url: str
+
+
+class PostgresQueryRequest(BaseModel):
+    connection_url: str
+    sql: str
+    max_rows: int = 200
 
 
 def serialize_dataset(ds: Dataset, include_profile: bool = False) -> dict:
@@ -41,6 +51,58 @@ def serialize_dataset(ds: Dataset, include_profile: bool = False) -> dict:
 @router.get("/connectors")
 def get_connectors(current_user: User = Depends(get_current_user)) -> dict:
     return {"connectors": list_connectors_catalog()}
+
+
+@router.post("/connectors/postgres/test")
+def test_postgres_connector(
+    payload: PostgresConnectRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Validate a PostgreSQL read-only connection without persisting raw credentials."""
+    try:
+        connector = PostgresReadOnlyConnector(payload.connection_url)
+        result = connector.test_connection()
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"PostgreSQL connection failed: {type(exc).__name__}") from exc
+
+    record_audit(
+        db,
+        action="connector.postgres.test",
+        target_type="connector",
+        target_id="postgres",
+        owner_id=current_user.id,
+        detail={"table_count": result["table_count"]},
+    )
+    return result
+
+
+@router.post("/connectors/postgres/query")
+def query_postgres_connector(
+    payload: PostgresQueryRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Execute a read-only SELECT/WITH SQL pushdown query against PostgreSQL."""
+    try:
+        connector = PostgresReadOnlyConnector(payload.connection_url)
+        result = connector.execute_readonly(payload.sql, max_rows=payload.max_rows)
+    except (ValueError, QuerySafetyError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"PostgreSQL query failed: {type(exc).__name__}") from exc
+
+    record_audit(
+        db,
+        action="connector.postgres.query",
+        target_type="connector",
+        target_id="postgres",
+        owner_id=current_user.id,
+        detail={"row_count": result["row_count"]},
+    )
+    return result
 
 
 @router.get("/workspaces/{workspace_id}/datasets")

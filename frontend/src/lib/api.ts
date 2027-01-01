@@ -61,6 +61,16 @@ export const api = {
 
   // Datasets & Connectors
   listConnectors: () => apiFetch<{ connectors: ConnectorInfo[] }>("/connectors"),
+  testPostgres: (connectionUrl: string) =>
+    apiFetch<{ ok: boolean; version: string; table_count: number; tables: string[] }>("/connectors/postgres/test", {
+      method: "POST",
+      body: JSON.stringify({ connection_url: connectionUrl }),
+    }),
+  queryPostgres: (connectionUrl: string, sql: string, maxRows = 200) =>
+    apiFetch<{ sql: string; columns: string[]; rows: Record<string, unknown>[]; row_count: number; truncated: boolean }>(
+      "/connectors/postgres/query",
+      { method: "POST", body: JSON.stringify({ connection_url: connectionUrl, sql, max_rows: maxRows }) }
+    ),
   listDatasets: (workspaceId: string) => apiFetch<{ datasets: Dataset[] }>(`/workspaces/${workspaceId}/datasets`),
   getDataset: (datasetId: string) => apiFetch<Dataset>(`/datasets/${datasetId}`),
   uploadDataset: (workspaceId: string, file: File) => {

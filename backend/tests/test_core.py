@@ -189,3 +189,20 @@ def test_decision_memo_export_and_chat_delete_isolation():
     assert client_a.delete(f"/api/chats/{chat_id}").status_code == 200
     assert client_a.get(f"/api/chats/{chat_id}").status_code == 404
 
+
+def test_postgres_connector_rejects_bad_urls_and_unsafe_sql():
+    client = TestClient(app)
+    client.post("/api/auth/signup", json={"name": "PgUser", "email": "pg@example.com", "password": "Password123!"})
+
+    # Non-postgres URLs rejected
+    bad_url = client.post("/api/connectors/postgres/test", json={"connection_url": "sqlite:///etc/passwd"})
+    assert bad_url.status_code == 400
+
+    # DDL/DML rejected before attempting network connection
+    bad_sql = client.post(
+        "/api/connectors/postgres/query",
+        json={"connection_url": "postgresql://user:pass@localhost:5432/db", "sql": "DROP TABLE users"},
+    )
+    assert bad_sql.status_code == 400
+
+

@@ -18,6 +18,44 @@ export default function DataExplorer({ dataset, connectors, onDeleted }: Props) 
   const [sqlError, setSqlError] = useState("");
   const [running, setRunning] = useState(false);
 
+  // PostgreSQL read-only pushdown state (kept in memory only — never persisted)
+  const [showPg, setShowPg] = useState(false);
+  const [pgUrl, setPgUrl] = useState("");
+  const [pgTables, setPgTables] = useState<string[]>([]);
+  const [pgVersion, setPgVersion] = useState("");
+  const [pgSql, setPgSql] = useState("SELECT 1 AS ok");
+  const [pgRows, setPgRows] = useState<Record<string, unknown>[]>([]);
+  const [pgError, setPgError] = useState("");
+  const [pgBusy, setPgBusy] = useState(false);
+
+  async function handlePgTest() {
+    setPgBusy(true);
+    setPgError("");
+    try {
+      const res = await api.testPostgres(pgUrl);
+      setPgVersion(res.version);
+      setPgTables(res.tables);
+      if (res.tables[0]) setPgSql(`SELECT * FROM "${res.tables[0]}" LIMIT 25`);
+    } catch (err) {
+      setPgError(err instanceof Error ? err.message : "Connection failed.");
+    } finally {
+      setPgBusy(false);
+    }
+  }
+
+  async function handlePgQuery() {
+    setPgBusy(true);
+    setPgError("");
+    try {
+      const res = await api.queryPostgres(pgUrl, pgSql);
+      setPgRows(res.rows);
+    } catch (err) {
+      setPgError(err instanceof Error ? err.message : "Query failed.");
+    } finally {
+      setPgBusy(false);
+    }
+  }
+
   async function runQuery() {
     if (!dataset) return;
     setRunning(true);
@@ -65,10 +103,83 @@ export default function DataExplorer({ dataset, connectors, onDeleted }: Props) 
                 </div>
                 <p className="mt-1 text-[11px] text-neutral-500">{c.category} · {c.cost_tier}</p>
                 <p className="mt-2 text-xs text-neutral-600">{c.description}</p>
+                {c.id === "postgres" && (
+                  <button
+                    type="button"
+                    onClick={() => setShowPg((v) => !v)}
+                    className="press mt-3 rounded-lg bg-black px-3 py-1.5 text-[11px] font-medium text-white hover:bg-neutral-800"
+                  >
+                    {showPg ? "Hide console" : "Connect PostgreSQL"}
+                  </button>
+                )}
               </div>
             ))}
           </div>
         </div>
+
+        {showPg && (
+          <section className="animate-fade-up space-y-3 rounded-xl border border-neutral-200 bg-white p-5">
+            <div>
+              <h3 className="text-sm font-semibold text-black">PostgreSQL Read-Only Console</h3>
+              <p className="text-xs text-neutral-500">
+                Credentials stay in memory only for this session. All queries run inside a read-only transaction with SELECT/WITH enforcement.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <input
+                type="password"
+                value={pgUrl}
+                onChange={(e) => setPgUrl(e.target.value)}
+                placeholder="postgresql://readonly_user:pass@host:5432/dbname"
+                className="min-w-[260px] flex-1 rounded-lg border border-neutral-300 px-3 py-2 font-mono text-xs outline-none focus:border-black"
+              />
+              <button
+                type="button"
+                disabled={pgBusy || !pgUrl.trim()}
+                onClick={handlePgTest}
+                className="press rounded-lg bg-black px-4 py-2 text-xs font-medium text-white hover:bg-neutral-800 disabled:opacity-40"
+              >
+                {pgBusy ? "Connecting..." : "Test & List Tables"}
+              </button>
+            </div>
+            {pgVersion && (
+              <p className="text-xs text-neutral-600">
+                Connected: <span className="font-medium text-black">{pgVersion}</span>
+                {pgTables.length > 0 ? ` · ${pgTables.length} table(s)` : ""}
+              </p>
+            )}
+            {pgTables.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {pgTables.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setPgSql(`SELECT * FROM "${t}" LIMIT 25`)}
+                    className="rounded-md bg-neutral-100 px-2.5 py-1 font-mono text-[11px] text-neutral-800 hover:bg-black hover:text-white"
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+            )}
+            <textarea
+              rows={3}
+              value={pgSql}
+              onChange={(e) => setPgSql(e.target.value)}
+              className="w-full rounded-lg bg-black p-3 font-mono text-xs text-white outline-none"
+            />
+            <button
+              type="button"
+              disabled={pgBusy || !pgUrl.trim()}
+              onClick={handlePgQuery}
+              className="press inline-flex items-center gap-1.5 rounded-lg bg-black px-3.5 py-1.5 text-xs font-medium text-white hover:bg-neutral-800 disabled:opacity-40"
+            >
+              <Play className="h-3.5 w-3.5" /> Run Read-Only SQL
+            </button>
+            {pgError && <p className="rounded-lg bg-neutral-100 px-3 py-2 text-xs text-black">{pgError}</p>}
+            {pgRows.length > 0 && <DataTable rows={pgRows} />}
+          </section>
+        )}
       </div>
     );
   }
