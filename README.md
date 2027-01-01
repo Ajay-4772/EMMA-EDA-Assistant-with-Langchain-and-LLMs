@@ -44,6 +44,12 @@ cd backend
 pytest -v
 ```
 
+### 4. One-Command Docker Run ($0 self-hosted)
+```powershell
+docker compose up --build
+```
+GitHub Actions CI (`.github/workflows/ci.yml`) automatically runs `pytest -v`, `npx tsc --noEmit`, and `npm run build` on every push and pull request to `main`.
+
 ## Connector Catalog
 | Connector | Cost Tier | Status |
 |---|---|---|
