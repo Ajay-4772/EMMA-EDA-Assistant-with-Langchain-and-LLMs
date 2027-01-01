@@ -61,180 +61,192 @@ export default function ChatWorkbench({
     onSend(trimmed);
   }
 
+  const isEmpty = messages.length === 0;
+
+  const composer = (
+    <div className={`w-full ${isEmpty ? "mx-auto max-w-2xl" : "bg-white px-6 pb-5 pt-2"}`}>
+      <div className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl bg-neutral-100 p-2 transition focus-within:ring-1 focus-within:ring-black">
+        <div ref={menuRef} className="relative shrink-0">
+          <button
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            className={`grid h-9 w-9 place-items-center rounded-xl transition ${
+              menuOpen ? "bg-black text-white" : "text-neutral-700 hover:bg-neutral-200 hover:text-black"
+            }`}
+            aria-label="Open actions menu"
+            aria-expanded={menuOpen}
+          >
+            <Plus className={`h-4 w-4 transition-transform duration-150 ${menuOpen ? "rotate-45" : ""}`} />
+          </button>
+
+          {menuOpen && (
+            <div
+              className={`absolute left-0 z-30 w-56 rounded-xl border border-neutral-200 bg-white p-1.5 text-xs shadow-lg ${
+                isEmpty ? "top-12" : "bottom-12"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onUploadClick();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-neutral-800 hover:bg-neutral-100"
+              >
+                <Upload className="h-3.5 w-3.5" /> Upload dataset
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenContext();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-neutral-800 hover:bg-neutral-100"
+              >
+                <Building2 className="h-3.5 w-3.5" /> Company context
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenTab("data");
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-neutral-800 hover:bg-neutral-100"
+              >
+                <Database className="h-3.5 w-3.5" /> Data Explorer
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenTab("streams");
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-neutral-800 hover:bg-neutral-100"
+              >
+                <Activity className="h-3.5 w-3.5" /> Live Streams
+              </button>
+              <div className="my-1 h-px bg-neutral-100" />
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onToggleMode();
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-neutral-800 hover:bg-neutral-100"
+              >
+                <span>Response mode</span>
+                <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium capitalize text-black">
+                  {mode}
+                </span>
+              </button>
+              {canExport && exportUrl && (
+                <a
+                  href={exportUrl}
+                  onClick={() => setMenuOpen(false)}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-neutral-800 hover:bg-neutral-100"
+                >
+                  <Download className="h-3.5 w-3.5" /> Export Memo
+                </a>
+              )}
+            </div>
+          )}
+        </div>
+
+        <textarea
+          rows={1}
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              submit();
+            }
+          }}
+          placeholder="Message EMMA..."
+          className="max-h-40 min-h-[36px] flex-1 resize-none border-0 bg-transparent py-2 text-sm text-black outline-none placeholder:text-neutral-500"
+        />
+        <button
+          type="button"
+          disabled={sending || !input.trim()}
+          onClick={() => submit()}
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-black text-white transition hover:bg-neutral-800 disabled:bg-neutral-300 disabled:text-neutral-500"
+          aria-label="Send message"
+        >
+          <ArrowUp className="h-4 w-4" />
+        </button>
+      </div>
+    </div>
+  );
+
+  if (isEmpty) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center bg-white px-6 pb-16">
+        <h2 className="text-center text-3xl font-semibold tracking-tight text-black">
+          {dataset ? dataset.name : "What can I help you analyze?"}
+        </h2>
+        <p className="mt-2 text-center text-sm text-neutral-500">
+          {dataset
+            ? `${dataset.row_count.toLocaleString()} rows · Health ${dataset.health_score}/100`
+            : "Upload a dataset or start chatting."}
+        </p>
+        <div className="mt-6 w-full">{composer}</div>
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
+          {SUGGESTIONS.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => submit(s)}
+              className="rounded-full bg-neutral-100 px-4 py-1.5 text-xs font-medium text-neutral-700 transition hover:bg-black hover:text-white"
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-white">
       <div className="flex-1 overflow-y-auto px-6 pb-8 pt-14">
         <div className="mx-auto flex max-w-3xl flex-col gap-6">
-          {messages.length === 0 ? (
-            <div className="flex min-h-[58vh] flex-col items-center justify-center text-center">
-              <h2 className="text-3xl font-semibold tracking-tight text-black">
-                {dataset ? dataset.name : "What can I help you analyze?"}
-              </h2>
-              <p className="mt-2 text-sm text-neutral-500">
-                {dataset
-                  ? `${dataset.row_count.toLocaleString()} rows · Health ${dataset.health_score}/100`
-                  : "Upload a dataset or start chatting."}
-              </p>
-              <div className="mt-6 flex flex-wrap justify-center gap-2">
-                {SUGGESTIONS.map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => submit(s)}
-                    className="rounded-full bg-neutral-100 px-4 py-1.5 text-xs font-medium text-neutral-700 transition hover:bg-black hover:text-white"
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
+          {messages.map((m) => (
+            <div key={m.id} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+              {m.role === "user" ? (
+                <div className="max-w-[78%] rounded-2xl bg-black px-4 py-2.5 text-sm leading-relaxed text-white">
+                  <p className="whitespace-pre-wrap">{m.content}</p>
+                </div>
+              ) : (
+                <div className="w-full max-w-full space-y-2">
+                  <div className="text-[11px] font-medium text-neutral-400">EMMA · {m.mode}</div>
+                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-black">{m.content}</p>
+                  {m.chart && <EChartView spec={m.chart} />}
+                  {m.table && m.table.length > 0 && <DataTable rows={m.table} />}
+                  {m.proof && <ProofCard proof={m.proof} />}
+                  {m.followups?.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {m.followups.map((f, i) => (
+                        <button
+                          key={i}
+                          type="button"
+                          onClick={() => submit(f)}
+                          className="rounded-full bg-neutral-100 px-3 py-1 text-[11px] text-neutral-700 transition hover:bg-black hover:text-white"
+                        >
+                          {f}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
-          ) : (
-            messages.map((m) => (
-              <div key={m.id} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-                {m.role === "user" ? (
-                  <div className="max-w-[78%] rounded-2xl bg-black px-4 py-2.5 text-sm leading-relaxed text-white">
-                    <p className="whitespace-pre-wrap">{m.content}</p>
-                  </div>
-                ) : (
-                  <div className="w-full max-w-full space-y-2">
-                    <div className="text-[11px] font-medium text-neutral-400">EMMA · {m.mode}</div>
-                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-black">{m.content}</p>
-                    {m.chart && <EChartView spec={m.chart} />}
-                    {m.table && m.table.length > 0 && <DataTable rows={m.table} />}
-                    {m.proof && <ProofCard proof={m.proof} />}
-                    {m.followups?.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {m.followups.map((f, i) => (
-                          <button
-                            key={i}
-                            type="button"
-                            onClick={() => submit(f)}
-                            className="rounded-full bg-neutral-100 px-3 py-1 text-[11px] text-neutral-700 transition hover:bg-black hover:text-white"
-                          >
-                            {f}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))
-          )}
+          ))}
 
           {sending && <div className="text-sm text-neutral-500">Analyzing...</div>}
         </div>
       </div>
 
-      {/* Bottom composer with "+" action menu */}
-      <div className="bg-white px-6 pb-5 pt-2">
-        <div className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl bg-neutral-100 p-2 transition focus-within:ring-1 focus-within:ring-black">
-          <div ref={menuRef} className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => setMenuOpen((v) => !v)}
-              className={`grid h-9 w-9 place-items-center rounded-xl transition ${
-                menuOpen ? "bg-black text-white" : "text-neutral-700 hover:bg-neutral-200 hover:text-black"
-              }`}
-              aria-label="Open actions menu"
-              aria-expanded={menuOpen}
-            >
-              <Plus className={`h-4 w-4 transition-transform duration-150 ${menuOpen ? "rotate-45" : ""}`} />
-            </button>
-
-            {menuOpen && (
-              <div className="absolute bottom-12 left-0 z-30 w-56 rounded-xl border border-neutral-200 bg-white p-1.5 text-xs shadow-lg">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onUploadClick();
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-neutral-800 hover:bg-neutral-100"
-                >
-                  <Upload className="h-3.5 w-3.5" /> Upload dataset
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onOpenContext();
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-neutral-800 hover:bg-neutral-100"
-                >
-                  <Building2 className="h-3.5 w-3.5" /> Company context
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onOpenTab("data");
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-neutral-800 hover:bg-neutral-100"
-                >
-                  <Database className="h-3.5 w-3.5" /> Data Explorer
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onOpenTab("streams");
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-neutral-800 hover:bg-neutral-100"
-                >
-                  <Activity className="h-3.5 w-3.5" /> Live Streams
-                </button>
-                <div className="my-1 h-px bg-neutral-100" />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onToggleMode();
-                  }}
-                  className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-neutral-800 hover:bg-neutral-100"
-                >
-                  <span>Response mode</span>
-                  <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium capitalize text-black">
-                    {mode}
-                  </span>
-                </button>
-                {canExport && exportUrl && (
-                  <a
-                    href={exportUrl}
-                    onClick={() => setMenuOpen(false)}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-neutral-800 hover:bg-neutral-100"
-                  >
-                    <Download className="h-3.5 w-3.5" /> Export Memo
-                  </a>
-                )}
-              </div>
-            )}
-          </div>
-
-          <textarea
-            rows={1}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                submit();
-              }
-            }}
-            placeholder="Message EMMA..."
-            className="max-h-40 min-h-[36px] flex-1 resize-none border-0 bg-transparent py-2 text-sm text-black outline-none placeholder:text-neutral-500"
-          />
-          <button
-            type="button"
-            disabled={sending || !input.trim()}
-            onClick={() => submit()}
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-black text-white transition hover:bg-neutral-800 disabled:bg-neutral-300 disabled:text-neutral-500"
-            aria-label="Send message"
-          >
-            <ArrowUp className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
+      {composer}
     </div>
   );
 }
