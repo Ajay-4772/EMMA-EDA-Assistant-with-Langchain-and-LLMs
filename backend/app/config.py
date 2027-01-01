@@ -130,11 +130,11 @@ def load_settings() -> Settings:
         ollama_model=os.getenv("OLLAMA_MODEL", "llama3.2").strip(),
         firebase_project_id=os.getenv("FIREBASE_PROJECT_ID", "").strip() or None,
         admin_emails={
-            e.strip().lower()
-            for e in os.getenv("ADMIN_EMAILS", "").split(",")
+            e.strip().strip('"').strip("'").lower()
+            for e in (os.getenv("ADMIN_EMAILS") or os.getenv("ADMIN_EMAIL") or "").split(",")
             if e.strip()
         },
-        admin_panel_password=os.getenv("ADMIN_PANEL_PASSWORD", "").strip() or None,
+        admin_panel_password=(os.getenv("ADMIN_PANEL_PASSWORD", "").strip().strip('"').strip("'")) or None,
     )
 
 
