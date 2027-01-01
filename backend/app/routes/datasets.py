@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.core.audit import record_audit
+from app.core.cache import query_cache
 from app.core.security import get_current_user
 from app.db.connection import get_db
 from app.db.models import Dataset, User, Workspace
@@ -262,14 +263,19 @@ def run_dataset_eda(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    """Compute instant, zero-LLM-cost statistical EDA in DuckDB."""
+    """Compute instant, zero-LLM-cost statistical EDA in DuckDB (cached)."""
     ds = db.query(Dataset).filter(Dataset.id == dataset_id, Dataset.owner_id == current_user.id).first()
     if not ds:
         raise HTTPException(status_code=404, detail="Dataset not found.")
+    cache_key = query_cache.make_key("eda", ds.id, ds.sha256)
+    cached = query_cache.get(cache_key)
+    if cached is not None:
+        return cached
     try:
         report = run_instant_eda(Path(ds.file_path))
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"EDA failed: {exc}") from exc
+    query_cache.set(cache_key, report)
     record_audit(db, action="dataset.eda", target_type="dataset", target_id=ds.id, owner_id=current_user.id)
     return report
 
@@ -284,19 +290,25 @@ def query_dataset(
     ds = db.query(Dataset).filter(Dataset.id == dataset_id, Dataset.owner_id == current_user.id).first()
     if not ds:
         raise HTTPException(status_code=404, detail="Dataset not found.")
+    cache_key = query_cache.make_key("sql", ds.id, ds.sha256, payload.sql.strip())
+    cached = query_cache.get(cache_key)
+    if cached is not None:
+        return cached
     try:
         res = execute_sandboxed_query(Path(ds.file_path), payload.sql)
     except QuerySafetyError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Query failed: {exc}") from exc
-    return {
+    out = {
         "sql": res.sql,
         "columns": res.columns,
         "rows": res.rows,
         "row_count": res.row_count,
         "truncated": res.truncated,
     }
+    query_cache.set(cache_key, out)
+    return out
 
 
 @router.delete("/datasets/{dataset_id}")

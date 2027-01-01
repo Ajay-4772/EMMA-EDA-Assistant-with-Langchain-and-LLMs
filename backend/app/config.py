@@ -67,6 +67,7 @@ class Settings:
     ollama_enabled: bool
     ollama_url: str
     ollama_model: str
+    firebase_project_id: str | None
 
 
 def load_settings() -> Settings:
@@ -120,6 +121,7 @@ def load_settings() -> Settings:
         ollama_enabled=_bool_env("OLLAMA_ENABLED", True),
         ollama_url=os.getenv("OLLAMA_URL", "http://localhost:11434").strip().rstrip("/"),
         ollama_model=os.getenv("OLLAMA_MODEL", "llama3.2").strip(),
+        firebase_project_id=os.getenv("FIREBASE_PROJECT_ID", "").strip() or None,
     )
 
 

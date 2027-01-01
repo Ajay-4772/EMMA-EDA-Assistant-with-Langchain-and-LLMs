@@ -304,6 +304,30 @@ def test_telemetry_security_headers_and_multiformat_exports():
     assert "<title>EMMA Report" in h_exp.text
 
 
+def test_request_id_cache_and_firebase_failsafe():
+    from app.core.cache import TTLCache
+
+    cache = TTLCache(max_entries=2, ttl_seconds=60)
+    cache.set("k1", {"v": 1})
+    cache.set("k2", {"v": 2})
+    assert cache.get("k1") == {"v": 1}
+    # Adding k3 evicts least-recently-used key (k2)
+    cache.set("k3", {"v": 3})
+    assert cache.get("k2") is None
+    assert cache.get("k3") == {"v": 3}
+
+    client = TestClient(app)
+    r = client.get("/health")
+    assert "x-request-id" in r.headers
+    metrics = client.get("/api/metrics").json()
+    assert "query_cache" in metrics
+
+    # Firebase endpoint fails safe with 503 when FIREBASE_PROJECT_ID is unset
+    fb = client.post("/api/auth/firebase", json={"id_token": "fake"})
+    assert fb.status_code == 503
+
+
+
 
 
 

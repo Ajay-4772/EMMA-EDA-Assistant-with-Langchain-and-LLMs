@@ -1,4 +1,5 @@
 import time
+import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -6,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import settings
+from app.core.cache import query_cache
 from app.core.telemetry import auth_rate_limiter, telemetry
 from app.db.connection import init_db
 from app.routes import auth, chat, datasets, streams, workspaces
@@ -30,20 +32,22 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization", "X-Stream-Token"],
-    expose_headers=["X-Process-Time-Ms"],
+    expose_headers=["X-Process-Time-Ms", "X-Request-ID"],
 )
 
 
 @app.middleware("http")
 async def security_and_telemetry_middleware(request: Request, call_next):
+    request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
     # Rate-limit auth login/signup attempts per client IP
-    if request.method == "POST" and request.url.path in {"/api/auth/login", "/api/auth/signup"}:
+    if request.method == "POST" and request.url.path in {"/api/auth/login", "/api/auth/signup", "/api/auth/firebase"}:
         client_ip = request.client.host if request.client else "unknown"
         if not auth_rate_limiter.allow(client_ip):
             telemetry.record(429, 0.0)
             return JSONResponse(
                 status_code=429,
                 content={"detail": "Too many authentication attempts. Please wait a minute and try again."},
+                headers={"X-Request-ID": request_id},
             )
 
     start = time.perf_counter()
@@ -51,6 +55,7 @@ async def security_and_telemetry_middleware(request: Request, call_next):
     elapsed_ms = (time.perf_counter() - start) * 1000.0
     telemetry.record(response.status_code, elapsed_ms)
 
+    response.headers["X-Request-ID"] = request_id
     response.headers["X-Process-Time-Ms"] = f"{elapsed_ms:.2f}"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
@@ -79,4 +84,7 @@ def health() -> dict:
 
 @app.get("/api/metrics")
 def metrics() -> dict:
-    return telemetry.snapshot()
+    data = telemetry.snapshot()
+    data["query_cache"] = query_cache.stats()
+    data["firebase_auth_configured"] = bool(settings.firebase_project_id)
+    return data

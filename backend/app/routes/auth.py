@@ -1,5 +1,6 @@
 import re
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -24,6 +25,10 @@ class SignupRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: str
     password: str
+
+
+class FirebaseTokenRequest(BaseModel):
+    id_token: str
 
 
 def _set_session_cookie(response: Response, token: str) -> None:
@@ -89,6 +94,64 @@ def login(payload: LoginRequest, response: Response, db: Session = Depends(get_d
     token = create_access_token(user)
     _set_session_cookie(response, token)
     record_audit(db, action="user.login", target_type="user", target_id=user.id, owner_id=user.id)
+    return _user_dict(user)
+
+
+@router.post("/firebase")
+def firebase_auth(payload: FirebaseTokenRequest, response: Response, db: Session = Depends(get_db)) -> dict:
+    """Verify a Firebase Auth ID token and issue an EMMA HttpOnly session cookie.
+
+    Fail-safe: returns 503 if FIREBASE_PROJECT_ID is not configured.
+    """
+    if not settings.firebase_project_id:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Firebase Auth is not configured yet. Set FIREBASE_PROJECT_ID in your .env file.",
+        )
+    token_str = payload.id_token.strip()
+    if not token_str:
+        raise HTTPException(status_code=400, detail="Missing Firebase ID token.")
+
+    try:
+        verify_resp = httpx.get(
+            "https://oauth2.googleapis.com/tokeninfo",
+            params={"id_token": token_str},
+            timeout=8.0,
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="Could not reach Firebase verification endpoint.") from exc
+
+    if verify_resp.status_code != 200:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired Firebase token.")
+
+    claims = verify_resp.json()
+    expected_iss = f"https://securetoken.google.com/{settings.firebase_project_id}"
+    if claims.get("aud") != settings.firebase_project_id and claims.get("iss") != expected_iss:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Firebase token audience mismatch.")
+
+    email = str(claims.get("email") or "").strip().lower()
+    if not email:
+        raise HTTPException(status_code=400, detail="Firebase token does not contain an email address.")
+
+    user = db.query(User).filter(User.email == email).first()
+    if not user:
+        display_name = str(claims.get("name") or email.split("@")[0]).strip()[:120]
+        user = User(
+            email=email,
+            name=display_name,
+            password_hash="firebase_managed",
+            role="USER",
+        )
+        db.add(user)
+        db.flush()
+        db.add(Workspace(owner_id=user.id, name=f"{user.name}'s Analytics Workspace"))
+        db.commit()
+        db.refresh(user)
+        record_audit(db, action="user.firebase_signup", target_type="user", target_id=user.id, owner_id=user.id)
+    else:
+        record_audit(db, action="user.firebase_login", target_type="user", target_id=user.id, owner_id=user.id)
+
+    _set_session_cookie(response, create_access_token(user))
     return _user_dict(user)
 
 
