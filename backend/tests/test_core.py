@@ -327,6 +327,35 @@ def test_request_id_cache_and_firebase_failsafe():
     assert fb.status_code == 503
 
 
+def test_auto_parquet_compression_and_storage_providers(tmp_path: Path):
+    from app.engines.storage_router import optimize_to_parquet
+
+    # Create a compressible repetitive CSV (~20 KB)
+    big_csv = tmp_path / "orders.csv"
+    lines = ["region,category,product,amount,status"]
+    for i in range(500):
+        lines.append(f"NorthAmerica,EnterpriseSaaS,AnalyticsProPlan,{1000 + (i % 50)},completed")
+    big_csv.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+
+    final_path, final_fmt, meta = optimize_to_parquet(big_csv)
+    assert final_fmt == "parquet"
+    assert final_path.exists()
+    assert meta["compressed"] is True
+    assert meta["savings_percent"] > 50.0
+    assert not big_csv.exists()
+
+    # Check storage providers endpoint
+    client = TestClient(app)
+    client.post("/api/auth/signup", json={"name": "StoreU", "email": "storeu@example.com", "password": "Password123!"})
+    res = client.get("/api/storage/providers")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["pooled_free_gb"] >= 21.0
+    ids = {p["id"] for p in body["providers"]}
+    assert {"local", "cloudflare_r2", "backblaze_b2", "supabase_storage"}.issubset(ids)
+
+
+
 
 
 

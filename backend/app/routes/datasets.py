@@ -15,6 +15,7 @@ from app.db.connection import get_db
 from app.db.models import Dataset, User, Workspace
 from app.engines.connectors import PostgresReadOnlyConnector, list_connectors_catalog
 from app.engines.duckdb_engine import QuerySafetyError, execute_sandboxed_query, profile_and_scan_gaps, run_instant_eda
+from app.engines.storage_router import list_storage_providers, optimize_to_parquet
 from app.engines.text_analyzer import analyze_unstructured_text, save_structured_rows_csv
 from app.services.data_store import save_upload_stream
 
@@ -63,6 +64,12 @@ def serialize_dataset(ds: Dataset, include_profile: bool = False) -> dict:
 @router.get("/connectors")
 def get_connectors(current_user: User = Depends(get_current_user)) -> dict:
     return {"connectors": list_connectors_catalog()}
+
+
+@router.get("/storage/providers")
+def get_storage_providers(current_user: User = Depends(get_current_user)) -> dict:
+    """List pooled free-tier storage providers and auto-Parquet compression metadata."""
+    return list_storage_providers()
 
 
 @router.post("/connectors/postgres/test")
@@ -210,7 +217,9 @@ async def upload_dataset(
 
     try:
         dataset_id, saved_path, file_format, sha256 = await save_upload_stream(file)
+        saved_path, file_format, storage_meta = optimize_to_parquet(saved_path)
         profile, gaps = profile_and_scan_gaps(saved_path)
+        profile["storage"] = storage_meta
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
