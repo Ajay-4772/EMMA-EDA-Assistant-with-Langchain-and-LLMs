@@ -21,11 +21,7 @@ interface Props {
   onOpenTab: (tab: "data" | "streams") => void;
 }
 
-const SUGGESTIONS = [
-  "Summarize this dataset and flag data gaps",
-  "Top segments by value (bar chart)",
-  "Find outliers and anomalies",
-];
+const SUGGESTIONS: { label: string; prompt: string }[] = [];
 
 export default function ChatWorkbench({
   dataset,
@@ -180,30 +176,50 @@ export default function ChatWorkbench({
 
   if (isEmpty) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center bg-white px-6 pb-16">
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center bg-white px-6 pb-20">
         <h2 className="animate-fade-up text-center text-3xl font-semibold tracking-tight text-black">
-          {dataset ? dataset.name : "What can I help you analyze?"}
+          {dataset ? dataset.name : "Where should we begin?"}
         </h2>
-        <p className="animate-fade-up mt-2 text-center text-sm text-neutral-500" style={{ animationDelay: "50ms" }}>
-          {dataset
-            ? `${dataset.row_count.toLocaleString()} rows · Health ${dataset.health_score}/100`
-            : "Upload a dataset or start chatting."}
-        </p>
-        <div className="animate-fade-up mt-6 w-full" style={{ animationDelay: "100ms" }}>
+        {dataset && (
+          <p className="animate-fade-up mt-2 text-center text-sm text-neutral-500" style={{ animationDelay: "50ms" }}>
+            {dataset.row_count.toLocaleString()} rows · Health {dataset.health_score}/100
+          </p>
+        )}
+        <div className="animate-fade-up mt-6 w-full" style={{ animationDelay: "90ms" }}>
           {composer}
         </div>
-        <div className="mt-4 flex flex-wrap justify-center gap-2">
-          {SUGGESTIONS.map((s, idx) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => submit(s)}
-              style={{ animationDelay: `${140 + idx * 45}ms` }}
-              className="press animate-fade-up rounded-full bg-neutral-100 px-4 py-1.5 text-xs font-medium text-neutral-700 hover:-translate-y-0.5 hover:bg-black hover:text-white"
-            >
-              {s}
-            </button>
-          ))}
+        <div
+          className="animate-fade-up mt-5 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-neutral-500"
+          style={{ animationDelay: "140ms" }}
+        >
+          <button
+            type="button"
+            onClick={onUploadClick}
+            className="press inline-flex items-center gap-1.5 hover:text-black"
+          >
+            <Upload className="h-3.5 w-3.5" /> Add dataset
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenTab("data")}
+            className="press inline-flex items-center gap-1.5 hover:text-black"
+          >
+            <Database className="h-3.5 w-3.5" /> Explorer
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenTab("streams")}
+            className="press inline-flex items-center gap-1.5 hover:text-black"
+          >
+            <Activity className="h-3.5 w-3.5" /> Streams
+          </button>
+          <button
+            type="button"
+            onClick={onOpenContext}
+            className="press inline-flex items-center gap-1.5 hover:text-black"
+          >
+            <Building2 className="h-3.5 w-3.5" /> Context
+          </button>
         </div>
       </div>
     );
