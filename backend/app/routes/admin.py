@@ -1,13 +1,16 @@
 """Isolated Admin Panel API — strictly gated behind require_admin (RBAC: ADMIN only)."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+import hmac
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.core.audit import record_audit, verify_audit_chain
 from app.core.cache import query_cache
-from app.core.security import require_admin
+from app.core.security import create_admin_unlock_token, get_current_user, require_admin
 from app.core.telemetry import telemetry
 from app.db.connection import get_db
 from app.db.models import AuditLog, Chat, Dataset, Message, StreamSource, User, Workspace
@@ -19,6 +22,40 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 
 class UpdateRoleRequest(BaseModel):
     role: str  # USER | ADMIN
+
+
+class AdminUnlockRequest(BaseModel):
+    password: str
+
+
+@router.post("/unlock")
+def admin_unlock(
+    payload: AdminUnlockRequest,
+    response: Response,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Verify the dedicated ADMIN_PANEL_PASSWORD and issue a 1-hour unlock cookie."""
+    if current_user.role.upper() != "ADMIN":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin privileges required.")
+    if not settings.admin_panel_password:
+        return {"ok": True, "password_required": False}
+    if not hmac.compare_digest(payload.password, settings.admin_panel_password):
+        record_audit(db, action="admin.unlock.failed", target_type="admin", target_id=current_user.id, owner_id=current_user.id)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid admin password.")
+
+    token = create_admin_unlock_token(current_user, ttl_seconds=3600)
+    response.set_cookie(
+        key="emma_admin_unlock",
+        value=token,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="none" if settings.cookie_secure else "lax",
+        max_age=3600,
+        path="/",
+    )
+    record_audit(db, action="admin.unlock.ok", target_type="admin", target_id=current_user.id, owner_id=current_user.id)
+    return {"ok": True, "password_required": True}
 
 
 @router.get("/overview")

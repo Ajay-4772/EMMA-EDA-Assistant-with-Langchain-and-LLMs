@@ -394,6 +394,44 @@ def test_admin_panel_rbac_and_user_management():
     assert admin_client.get("/api/admin/audit-logs").status_code == 200
 
 
+def test_admin_panel_password_double_lock(monkeypatch):
+    from dataclasses import replace
+
+    from app import config
+    from app.core import security
+    from app.db.models import User
+    from app.routes import admin as admin_routes
+
+    patched = replace(config.settings, admin_panel_password="SuperSecretAdmin!99")
+    monkeypatch.setattr(config, "settings", patched)
+    monkeypatch.setattr(security, "settings", patched)
+    monkeypatch.setattr(admin_routes, "settings", patched)
+
+    admin_client = TestClient(app)
+    r = admin_client.post("/api/auth/signup", json={"name": "LockAdmin", "email": "lock@example.com", "password": "Password123!"})
+    admin_id = r.json()["id"]
+    db = SessionLocal()
+    try:
+        u = db.get(User, admin_id)
+        u.role = "ADMIN"
+        db.commit()
+    finally:
+        db.close()
+
+    # Blocked without unlock cookie
+    locked = admin_client.get("/api/admin/overview")
+    assert locked.status_code == 403
+    assert "unlock" in locked.json()["detail"].lower()
+
+    # Wrong password fails with 401
+    assert admin_client.post("/api/admin/unlock", json={"password": "wrong"}).status_code == 401
+
+    # Correct password unlocks /api/admin/overview
+    assert admin_client.post("/api/admin/unlock", json={"password": "SuperSecretAdmin!99"}).status_code == 200
+    assert admin_client.get("/api/admin/overview").status_code == 200
+
+
+
 
 
 

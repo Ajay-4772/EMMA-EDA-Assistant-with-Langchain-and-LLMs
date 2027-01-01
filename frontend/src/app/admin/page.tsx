@@ -18,6 +18,8 @@ export default function AdminDashboardPage() {
   const [logs, setLogs] = useState<AuditEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [needsUnlock, setNeedsUnlock] = useState(false);
+  const [unlockPassword, setUnlockPassword] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
 
   async function loadAll() {
@@ -29,13 +31,33 @@ export default function AdminDashboardPage() {
         api.adminUsers(),
         api.adminAuditLogs(50),
       ]);
+      setNeedsUnlock(false);
       setOverview(ov);
       setUsers(us.users);
       setLogs(al.logs);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Access denied.");
+      const msg = err instanceof Error ? err.message : "Access denied.";
+      if (msg.toLowerCase().includes("unlock required")) {
+        setNeedsUnlock(true);
+        setError("");
+      } else {
+        setError(msg);
+      }
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleUnlock(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    try {
+      await api.adminUnlock(unlockPassword);
+      setUnlockPassword("");
+      setNeedsUnlock(false);
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Invalid admin password.");
     }
   }
 
@@ -74,6 +96,40 @@ export default function AdminDashboardPage() {
     return (
       <main className="flex min-h-screen items-center justify-center bg-white text-sm text-neutral-500">
         Loading admin panel...
+      </main>
+    );
+  }
+
+  if (needsUnlock && !overview) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-white p-6">
+        <form
+          onSubmit={handleUnlock}
+          className="animate-fade-up w-full max-w-[340px] space-y-4 rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm"
+        >
+          <div className="text-center">
+            <div className="mx-auto mb-3 grid h-8 w-8 place-items-center rounded-lg bg-black text-xs font-bold text-white">
+              E
+            </div>
+            <h1 className="text-lg font-semibold text-black">Admin Unlock</h1>
+            <p className="mt-1 text-xs text-neutral-500">Enter your dedicated admin panel password.</p>
+          </div>
+          <input
+            type="password"
+            required
+            placeholder="Admin password"
+            value={unlockPassword}
+            onChange={(e) => setUnlockPassword(e.target.value)}
+            className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs text-black outline-none focus:border-black"
+          />
+          {error && <p className="rounded-lg bg-neutral-100 px-3 py-2 text-[11px] text-black">{error}</p>}
+          <button
+            type="submit"
+            className="press w-full rounded-lg bg-black py-2 text-xs font-medium text-white hover:bg-neutral-800"
+          >
+            Unlock Admin Panel
+          </button>
+        </form>
       </main>
     );
   }

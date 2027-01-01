@@ -69,6 +69,7 @@ class Settings:
     ollama_model: str
     firebase_project_id: str | None
     admin_emails: set[str]
+    admin_panel_password: str | None
 
 
 def load_settings() -> Settings:
@@ -133,6 +134,7 @@ def load_settings() -> Settings:
             for e in os.getenv("ADMIN_EMAILS", "").split(",")
             if e.strip()
         },
+        admin_panel_password=os.getenv("ADMIN_PANEL_PASSWORD", "").strip() or None,
     )
 
 

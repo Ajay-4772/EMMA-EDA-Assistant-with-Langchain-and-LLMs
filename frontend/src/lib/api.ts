@@ -150,7 +150,12 @@ export const api = {
   exportChatUrl: (chatId: string, fmt: "md" | "json" | "html" = "md") =>
     `${API_BASE}/chats/${chatId}/export?fmt=${fmt}`,
 
-  // Admin Panel (requires ADMIN role)
+  // Admin Panel (requires ADMIN role + optional ADMIN_PANEL_PASSWORD unlock)
+  adminUnlock: (password: string) =>
+    apiFetch<{ ok: boolean; password_required?: boolean }>("/admin/unlock", {
+      method: "POST",
+      body: JSON.stringify({ password }),
+    }),
   adminOverview: () =>
     apiFetch<{
       counts: Record<string, number>;

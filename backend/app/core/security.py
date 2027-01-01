@@ -110,13 +110,43 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
     return user
 
 
-def require_admin(current_user: User = Depends(get_current_user)) -> User:
+def require_admin(request: Request, current_user: User = Depends(get_current_user)) -> User:
     if current_user.role.upper() != "ADMIN":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Admin privileges required.",
         )
+    # Optional second lock: if ADMIN_PANEL_PASSWORD is set, require a valid unlock cookie too
+    if settings.admin_panel_password:
+        unlock_cookie = request.cookies.get("emma_admin_unlock")
+        if not unlock_cookie:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Admin password unlock required.",
+            )
+        payload = decode_access_token(unlock_cookie)
+        if payload.get("scope") != "admin_unlock" or payload.get("sub") != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Admin password unlock required.",
+            )
     return current_user
+
+
+def create_admin_unlock_token(user: User, ttl_seconds: int = 3600) -> str:
+    header = {"alg": "HS256", "typ": "JWT"}
+    payload = {
+        "sub": user.id,
+        "scope": "admin_unlock",
+        "exp": int(time.time()) + ttl_seconds,
+    }
+    signing_input = f"{_b64_json(header)}.{_b64_json(payload)}"
+    signature = hmac.new(
+        settings.jwt_secret.encode("utf-8"),
+        signing_input.encode("ascii"),
+        hashlib.sha256,
+    ).digest()
+    return f"{signing_input}.{_b64(signature)}"
 
 
 def _b64_json(value: dict[str, Any]) -> str:

@@ -39,8 +39,13 @@ app.add_middleware(
 @app.middleware("http")
 async def security_and_telemetry_middleware(request: Request, call_next):
     request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
-    # Rate-limit auth login/signup attempts per client IP
-    if request.method == "POST" and request.url.path in {"/api/auth/login", "/api/auth/signup", "/api/auth/firebase"}:
+    # Rate-limit auth login/signup/admin-unlock attempts per client IP
+    if request.method == "POST" and request.url.path in {
+        "/api/auth/login",
+        "/api/auth/signup",
+        "/api/auth/firebase",
+        "/api/admin/unlock",
+    }:
         client_ip = request.client.host if request.client else "unknown"
         if not auth_rate_limiter.allow(client_ip):
             telemetry.record(429, 0.0)
