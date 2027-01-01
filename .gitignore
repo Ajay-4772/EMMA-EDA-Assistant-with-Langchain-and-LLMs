@@ -30,3 +30,7 @@ backend/uploads/
 .codex_tmp/
 .DS_Store
 Thumbs.db
+.neon
+
+.neon/
+.neon

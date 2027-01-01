@@ -82,6 +82,11 @@ def load_settings() -> Settings:
 
     default_db = f"sqlite:///{(data_dir / 'emma.db').as_posix()}"
     database_url = os.getenv("DATABASE_URL", default_db).strip() or default_db
+    # Normalize Neon/Postgres URLs so SQLAlchemy uses psycopg2-binary automatically
+    if database_url.startswith("postgres://"):
+        database_url = "postgresql+psycopg2://" + database_url[len("postgres://") :]
+    elif database_url.startswith("postgresql://"):
+        database_url = "postgresql+psycopg2://" + database_url[len("postgresql://") :]
 
     raw_origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
     allowed_origins = [o.strip() for o in raw_origins.split(",") if o.strip()]
