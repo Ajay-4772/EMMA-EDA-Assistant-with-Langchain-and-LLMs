@@ -10,7 +10,7 @@ from app.config import settings
 from app.core.cache import query_cache
 from app.core.telemetry import auth_rate_limiter, telemetry
 from app.db.connection import init_db
-from app.routes import auth, chat, datasets, streams, workspaces
+from app.routes import admin, auth, chat, datasets, streams, workspaces
 
 
 @asynccontextmanager
@@ -65,6 +65,7 @@ async def security_and_telemetry_middleware(request: Request, call_next):
 
 
 app.include_router(auth.router, prefix="/api")
+app.include_router(admin.router, prefix="/api")
 app.include_router(workspaces.router, prefix="/api")
 app.include_router(datasets.router, prefix="/api")
 app.include_router(streams.router, prefix="/api")

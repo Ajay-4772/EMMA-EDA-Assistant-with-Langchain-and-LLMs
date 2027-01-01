@@ -406,6 +406,18 @@ export default function HomePage() {
               >
                 <Building2 className="h-3.5 w-3.5" /> Workspace Context
               </button>
+              {user.role === "ADMIN" && (
+                <a
+                  href="/admin"
+                  onClick={() => {
+                    setProfileOpen(false);
+                    setNavOpen(false);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-neutral-800 hover:bg-neutral-100"
+                >
+                  <Building2 className="h-3.5 w-3.5" /> Admin Panel
+                </a>
+              )}
               <button
                 type="button"
                 onClick={handleLogout}

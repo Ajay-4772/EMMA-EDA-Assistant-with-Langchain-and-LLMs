@@ -147,4 +147,61 @@ export const api = {
   deleteChat: (chatId: string) => apiFetch<{ ok: boolean }>(`/chats/${chatId}`, { method: "DELETE" }),
   exportChatUrl: (chatId: string, fmt: "md" | "json" | "html" = "md") =>
     `${API_BASE}/chats/${chatId}/export?fmt=${fmt}`,
+
+  // Admin Panel (requires ADMIN role)
+  adminOverview: () =>
+    apiFetch<{
+      counts: Record<string, number>;
+      telemetry: {
+        uptime_seconds: number;
+        requests_total: number;
+        errors_5xx: number;
+        status_buckets: Record<string, number>;
+        latency_avg_ms: number;
+        latency_p95_ms: number;
+      };
+      query_cache: { entries: number; hits: number; misses: number };
+      llm_providers: { id: string; name: string; configured: boolean; model: string }[];
+      storage: {
+        pooled_free_gb: number;
+        estimated_csv_equivalent_gb: number;
+        active_default: string;
+        providers: { id: string; name: string; free_gb: number; egress_cost: string; status: string }[];
+      };
+      audit_chain: { valid: boolean; checked: number; broken_at_id?: number };
+      viewer: { id: string; email: string; name: string };
+    }>("/admin/overview"),
+  adminUsers: () =>
+    apiFetch<{
+      users: {
+        id: string;
+        email: string;
+        name: string;
+        role: string;
+        created_at: string;
+        workspaces: number;
+        datasets: number;
+        chats: number;
+      }[];
+    }>("/admin/users"),
+  adminUpdateRole: (userId: string, role: "USER" | "ADMIN") =>
+    apiFetch<{ id: string; email: string; role: string }>(`/admin/users/${userId}/role`, {
+      method: "PATCH",
+      body: JSON.stringify({ role }),
+    }),
+  adminDeleteUser: (userId: string) => apiFetch<{ ok: boolean }>(`/admin/users/${userId}`, { method: "DELETE" }),
+  adminAuditLogs: (limit = 50) =>
+    apiFetch<{
+      logs: {
+        id: number;
+        action: string;
+        target_type: string;
+        target_id: string;
+        owner_id: string | null;
+        detail_json: string;
+        entry_hash: string;
+        created_at: string;
+      }[];
+      integrity: { valid: boolean; checked: number; broken_at_id?: number };
+    }>(`/admin/audit-logs?limit=${limit}`),
 };

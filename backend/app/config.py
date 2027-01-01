@@ -68,6 +68,7 @@ class Settings:
     ollama_url: str
     ollama_model: str
     firebase_project_id: str | None
+    admin_emails: set[str]
 
 
 def load_settings() -> Settings:
@@ -122,6 +123,11 @@ def load_settings() -> Settings:
         ollama_url=os.getenv("OLLAMA_URL", "http://localhost:11434").strip().rstrip("/"),
         ollama_model=os.getenv("OLLAMA_MODEL", "llama3.2").strip(),
         firebase_project_id=os.getenv("FIREBASE_PROJECT_ID", "").strip() or None,
+        admin_emails={
+            e.strip().lower()
+            for e in os.getenv("ADMIN_EMAILS", "").split(",")
+            if e.strip()
+        },
     )
 
 

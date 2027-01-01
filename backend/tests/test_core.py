@@ -355,6 +355,46 @@ def test_auto_parquet_compression_and_storage_providers(tmp_path: Path):
     assert {"local", "cloudflare_r2", "backblaze_b2", "supabase_storage"}.issubset(ids)
 
 
+def test_admin_panel_rbac_and_user_management():
+    from app.db.models import User
+
+    unauth = TestClient(app)
+    assert unauth.get("/api/admin/overview").status_code == 401
+
+    user_client = TestClient(app)
+    user_client.post("/api/auth/signup", json={"name": "Normal", "email": "normal@example.com", "password": "Password123!"})
+    assert user_client.get("/api/admin/overview").status_code == 403
+    assert user_client.get("/api/admin/users").status_code == 403
+
+    # Create admin user directly in test DB
+    admin_client = TestClient(app)
+    r = admin_client.post("/api/auth/signup", json={"name": "Boss", "email": "boss@example.com", "password": "Password123!"})
+    admin_id = r.json()["id"]
+    db = SessionLocal()
+    try:
+        boss = db.get(User, admin_id)
+        boss.role = "ADMIN"
+        db.commit()
+    finally:
+        db.close()
+
+    ov = admin_client.get("/api/admin/overview")
+    assert ov.status_code == 200
+    assert ov.json()["counts"]["users"] == 2
+    assert ov.json()["audit_chain"]["valid"] is True
+
+    users = admin_client.get("/api/admin/users").json()["users"]
+    normal_id = next(u["id"] for u in users if u["email"] == "normal@example.com")
+
+    # Promote then delete normal user
+    assert admin_client.patch(f"/api/admin/users/{normal_id}/role", json={"role": "ADMIN"}).status_code == 200
+    assert admin_client.patch(f"/api/admin/users/{admin_id}/role", json={"role": "USER"}).status_code == 400
+    assert admin_client.delete(f"/api/admin/users/{admin_id}").status_code == 400
+    assert admin_client.delete(f"/api/admin/users/{normal_id}").status_code == 200
+    assert admin_client.get("/api/admin/audit-logs").status_code == 200
+
+
+
 
 
 

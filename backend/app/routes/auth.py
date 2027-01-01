@@ -57,11 +57,12 @@ def signup(payload: SignupRequest, response: Response, db: Session = Depends(get
     if db.query(User).filter(User.email == email).first():
         raise HTTPException(status_code=409, detail="Email is already registered.")
 
+    role = "ADMIN" if email in settings.admin_emails else "USER"
     user = User(
         email=email,
         name=payload.name.strip() or email.split("@")[0],
         password_hash=hash_password(payload.password),
-        role="USER",
+        role=role,
     )
     db.add(user)
     db.flush()
@@ -90,6 +91,11 @@ def login(payload: LoginRequest, response: Response, db: Session = Depends(get_d
     user = db.query(User).filter(User.email == email).first()
     if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password.")
+
+    if email in settings.admin_emails and user.role != "ADMIN":
+        user.role = "ADMIN"
+        db.commit()
+        db.refresh(user)
 
     token = create_access_token(user)
     _set_session_cookie(response, token)
