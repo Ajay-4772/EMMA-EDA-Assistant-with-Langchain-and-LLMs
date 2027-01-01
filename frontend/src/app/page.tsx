@@ -454,13 +454,18 @@ export default function HomePage() {
             onOpenTab={(next) => setTab(next)}
           />
         )}
-        {tab === "data" && (
+        {tab === "data" && workspace && (
           <DataExplorer
+            workspaceId={workspace.id}
             dataset={activeDataset}
             connectors={connectors}
             onDeleted={(id) => {
               setDatasets((prev) => prev.filter((d) => d.id !== id));
               if (activeDataset?.id === id) setActiveDataset(null);
+            }}
+            onDatasetCreated={(ds) => {
+              setDatasets((prev) => [ds, ...prev]);
+              setActiveDataset(ds);
             }}
           />
         )}

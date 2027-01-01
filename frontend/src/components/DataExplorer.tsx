@@ -7,12 +7,14 @@ import type { ConnectorInfo, Dataset } from "@/types";
 import DataTable from "./DataTable";
 
 interface Props {
+  workspaceId: string;
   dataset: Dataset | null;
   connectors: ConnectorInfo[];
   onDeleted: (datasetId: string) => void;
+  onDatasetCreated: (ds: Dataset) => void;
 }
 
-export default function DataExplorer({ dataset, connectors, onDeleted }: Props) {
+export default function DataExplorer({ workspaceId, dataset, connectors, onDeleted, onDatasetCreated }: Props) {
   const [sql, setSql] = useState("SELECT * FROM data LIMIT 25");
   const [sqlRows, setSqlRows] = useState<Record<string, unknown>[]>([]);
   const [sqlError, setSqlError] = useState("");
@@ -27,6 +29,27 @@ export default function DataExplorer({ dataset, connectors, onDeleted }: Props) 
   const [pgRows, setPgRows] = useState<Record<string, unknown>[]>([]);
   const [pgError, setPgError] = useState("");
   const [pgBusy, setPgBusy] = useState(false);
+
+  // Unstructured log / text analyzer
+  const [logName, setLogName] = useState("app_logs");
+  const [logText, setLogText] = useState("");
+  const [logBusy, setLogBusy] = useState(false);
+  const [logError, setLogError] = useState("");
+
+  async function handleAnalyzeText() {
+    if (!logText.trim()) return;
+    setLogBusy(true);
+    setLogError("");
+    try {
+      const res = await api.analyzeText(workspaceId, logName.trim() || "app_logs", logText);
+      if (res.dataset) onDatasetCreated(res.dataset);
+      setLogText("");
+    } catch (err) {
+      setLogError(err instanceof Error ? err.message : "Text analysis failed.");
+    } finally {
+      setLogBusy(false);
+    }
+  }
 
   async function handlePgTest() {
     setPgBusy(true);
@@ -180,6 +203,38 @@ export default function DataExplorer({ dataset, connectors, onDeleted }: Props) 
             {pgRows.length > 0 && <DataTable rows={pgRows} />}
           </section>
         )}
+
+        <section className="space-y-3 rounded-xl border border-neutral-200 bg-white p-5">
+          <div>
+            <h3 className="text-sm font-semibold text-black">Analyze Logs / Unstructured Text</h3>
+            <p className="text-xs text-neutral-500">
+              Paste server logs, support tickets, or notes. EMMA extracts severity levels, normalized error signatures, and saves a DuckDB-queryable dataset.
+            </p>
+          </div>
+          <input
+            type="text"
+            value={logName}
+            onChange={(e) => setLogName(e.target.value)}
+            placeholder="Dataset name (e.g. api_errors)"
+            className="w-full max-w-xs rounded-lg border border-neutral-300 px-3 py-1.5 text-xs outline-none focus:border-black"
+          />
+          <textarea
+            rows={4}
+            value={logText}
+            onChange={(e) => setLogText(e.target.value)}
+            placeholder={"2027-01-01T10:00:01Z ERROR Payment timeout order=98123\n2027-01-01T10:00:04Z WARN Retrying webhook"}
+            className="w-full rounded-lg border border-neutral-300 p-3 font-mono text-xs outline-none focus:border-black"
+          />
+          <button
+            type="button"
+            disabled={logBusy || !logText.trim()}
+            onClick={handleAnalyzeText}
+            className="press rounded-lg bg-black px-4 py-2 text-xs font-medium text-white hover:bg-neutral-800 disabled:opacity-40"
+          >
+            {logBusy ? "Extracting..." : "Extract & Save to DuckDB"}
+          </button>
+          {logError && <p className="rounded-lg bg-neutral-100 px-3 py-2 text-xs text-black">{logError}</p>}
+        </section>
       </div>
     );
   }

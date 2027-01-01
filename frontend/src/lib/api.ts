@@ -71,6 +71,24 @@ export const api = {
       "/connectors/postgres/query",
       { method: "POST", body: JSON.stringify({ connection_url: connectionUrl, sql, max_rows: maxRows }) }
     ),
+  analyzeText: (workspaceId: string, name: string, text: string) =>
+    apiFetch<{
+      summary: {
+        total_lines: number;
+        non_empty_lines: number;
+        unique_lines: number;
+        error_count: number;
+        warn_count: number;
+        error_rate_percent: number;
+        levels: Record<string, number>;
+        top_signatures: { signature: string; count: number; sample: string }[];
+        top_keywords: { keyword: string; count: number }[];
+      };
+      dataset: Dataset | null;
+    }>("/datasets/analyze-text", {
+      method: "POST",
+      body: JSON.stringify({ workspace_id: workspaceId, name, text, save_as_dataset: true }),
+    }),
   listDatasets: (workspaceId: string) => apiFetch<{ datasets: Dataset[] }>(`/workspaces/${workspaceId}/datasets`),
   getDataset: (datasetId: string) => apiFetch<Dataset>(`/datasets/${datasetId}`),
   uploadDataset: (workspaceId: string, file: File) => {

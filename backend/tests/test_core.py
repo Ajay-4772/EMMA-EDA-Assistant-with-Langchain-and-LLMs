@@ -206,3 +206,37 @@ def test_postgres_connector_rejects_bad_urls_and_unsafe_sql():
     assert bad_sql.status_code == 400
 
 
+def test_unstructured_log_analysis_and_isolation():
+    client_a = TestClient(app)
+    client_b = TestClient(app)
+
+    client_a.post("/api/auth/signup", json={"name": "LogA", "email": "loga@example.com", "password": "Password123!"})
+    ws_a = client_a.get("/api/workspaces").json()["workspaces"][0]["id"]
+    client_b.post("/api/auth/signup", json={"name": "LogB", "email": "logb@example.com", "password": "Password123!"})
+
+    sample_logs = "\n".join([
+        "2027-01-01T10:00:01Z ERROR Payment timeout order=12345",
+        "2027-01-01T10:00:02Z ERROR Payment timeout order=67890",
+        "2027-01-01T10:00:03Z WARNING Retry queue growing",
+        "2027-01-01T10:00:04Z INFO Health check ok",
+    ])
+
+    res = client_a.post(
+        "/api/datasets/analyze-text",
+        json={"workspace_id": ws_a, "name": "payments_log", "text": sample_logs},
+    )
+    assert res.status_code == 201
+    body = res.json()
+    assert body["summary"]["error_count"] == 2
+    assert body["summary"]["warn_count"] == 1
+    assert body["summary"]["top_signatures"][0]["count"] == 2
+    assert body["dataset"]["row_count"] == 4
+
+    # Cross-tenant isolation: Bob cannot analyze into Alice's workspace
+    assert client_b.post(
+        "/api/datasets/analyze-text",
+        json={"workspace_id": ws_a, "name": "hacked", "text": sample_logs},
+    ).status_code == 404
+
+
+

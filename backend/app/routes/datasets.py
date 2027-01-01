@@ -1,16 +1,20 @@
+import hashlib
 import json
+import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.core.audit import record_audit
 from app.core.security import get_current_user
 from app.db.connection import get_db
 from app.db.models import Dataset, User, Workspace
 from app.engines.connectors import PostgresReadOnlyConnector, list_connectors_catalog
 from app.engines.duckdb_engine import QuerySafetyError, execute_sandboxed_query, profile_and_scan_gaps
+from app.engines.text_analyzer import analyze_unstructured_text, save_structured_rows_csv
 from app.services.data_store import save_upload_stream
 
 router = APIRouter(tags=["datasets"])
@@ -28,6 +32,13 @@ class PostgresQueryRequest(BaseModel):
     connection_url: str
     sql: str
     max_rows: int = 200
+
+
+class AnalyzeTextRequest(BaseModel):
+    workspace_id: str
+    name: str = "logs_analysis"
+    text: str
+    save_as_dataset: bool = True
 
 
 def serialize_dataset(ds: Dataset, include_profile: bool = False) -> dict:
@@ -103,6 +114,68 @@ def query_postgres_connector(
         detail={"row_count": result["row_count"]},
     )
     return result
+
+
+@router.post("/datasets/analyze-text", status_code=status.HTTP_201_CREATED)
+def analyze_text_endpoint(
+    payload: AnalyzeTextRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Extract structured signals from raw logs, tickets, or notes and optionally save as a DuckDB dataset."""
+    ws = db.query(Workspace).filter(Workspace.id == payload.workspace_id, Workspace.owner_id == current_user.id).first()
+    if not ws:
+        raise HTTPException(status_code=404, detail="Workspace not found.")
+    raw = payload.text.strip()
+    if not raw:
+        raise HTTPException(status_code=400, detail="Text content cannot be empty.")
+    if len(raw) > 5_000_000:
+        raise HTTPException(status_code=400, detail="Text exceeds 5 MB limit.")
+
+    summary = analyze_unstructured_text(raw)
+    rows = summary.pop("structured_rows")
+    saved_dataset: dict | None = None
+
+    if payload.save_as_dataset and rows:
+        ds_id = str(uuid.uuid4())
+        dest = settings.uploads_dir / f"{ds_id}.csv"
+        save_structured_rows_csv(rows, dest)
+        sha256 = hashlib.sha256(dest.read_bytes()).hexdigest()
+        profile, gaps = profile_and_scan_gaps(dest)
+        safe_name = (payload.name.strip() or "logs_analysis")
+        if not safe_name.endswith(".csv"):
+            safe_name += ".csv"
+
+        ds = Dataset(
+            id=ds_id,
+            workspace_id=ws.id,
+            owner_id=current_user.id,
+            name=safe_name,
+            source_type="text_extract",
+            file_path=str(dest),
+            file_format="csv",
+            row_count=profile["row_count"],
+            column_count=profile["column_count"],
+            health_score=profile["health_score"],
+            profile_json=json.dumps(profile),
+            gaps_json=json.dumps(gaps),
+            sha256=sha256,
+        )
+        db.add(ds)
+        db.commit()
+        db.refresh(ds)
+        saved_dataset = serialize_dataset(ds, include_profile=True)
+
+        record_audit(
+            db,
+            action="dataset.analyze_text",
+            target_type="dataset",
+            target_id=ds.id,
+            owner_id=current_user.id,
+            detail={"lines": summary["non_empty_lines"], "errors": summary["error_count"]},
+        )
+
+    return {"summary": summary, "dataset": saved_dataset}
 
 
 @router.get("/workspaces/{workspace_id}/datasets")
