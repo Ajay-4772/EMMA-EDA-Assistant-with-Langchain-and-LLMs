@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Send, Sparkles } from "lucide-react";
+import { Download, Send, Sparkles } from "lucide-react";
+import { api } from "@/lib/api";
 import type { ChatMessage, Dataset } from "@/types";
 import DataTable from "./DataTable";
 import EChartView from "./EChartView";
 import ProofCard from "./ProofCard";
 
 interface Props {
+  chatId: string | null;
   dataset: Dataset | null;
   messages: ChatMessage[];
   mode: "analyst" | "executive";
@@ -23,7 +25,7 @@ const SUGGESTIONS = [
   "What are the 3 most important follow-up hypotheses to test?",
 ];
 
-export default function ChatWorkbench({ dataset, messages, mode, onModeChange, sending, onSend }: Props) {
+export default function ChatWorkbench({ chatId, dataset, messages, mode, onModeChange, sending, onSend }: Props) {
   const [input, setInput] = useState("");
 
   function submit(text = input) {
@@ -47,25 +49,36 @@ export default function ChatWorkbench({ dataset, messages, mode, onModeChange, s
           </p>
         </div>
 
-        <div className="inline-flex rounded-xl bg-zinc-100 p-1 text-xs">
-          <button
-            type="button"
-            onClick={() => onModeChange("analyst")}
-            className={`rounded-lg px-3 py-1.5 font-medium transition ${
-              mode === "analyst" ? "bg-white text-zinc-950 shadow-sm" : "text-zinc-500 hover:text-zinc-800"
-            }`}
-          >
-            Analyst View
-          </button>
-          <button
-            type="button"
-            onClick={() => onModeChange("executive")}
-            className={`rounded-lg px-3 py-1.5 font-medium transition ${
-              mode === "executive" ? "bg-white text-zinc-950 shadow-sm" : "text-zinc-500 hover:text-zinc-800"
-            }`}
-          >
-            Executive View
-          </button>
+        <div className="flex items-center gap-2">
+          {chatId && messages.length > 0 && (
+            <a
+              href={api.exportChatUrl(chatId)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:border-zinc-400 hover:bg-zinc-50"
+              title="Download reproducible Markdown Decision Memo"
+            >
+              <Download className="h-3.5 w-3.5" /> Export Memo
+            </a>
+          )}
+          <div className="inline-flex rounded-xl bg-zinc-100 p-1 text-xs">
+            <button
+              type="button"
+              onClick={() => onModeChange("analyst")}
+              className={`rounded-lg px-3 py-1.5 font-medium transition ${
+                mode === "analyst" ? "bg-white text-zinc-950 shadow-sm" : "text-zinc-500 hover:text-zinc-800"
+              }`}
+            >
+              Analyst View
+            </button>
+            <button
+              type="button"
+              onClick={() => onModeChange("executive")}
+              className={`rounded-lg px-3 py-1.5 font-medium transition ${
+                mode === "executive" ? "bg-white text-zinc-950 shadow-sm" : "text-zinc-500 hover:text-zinc-800"
+              }`}
+            >
+              Executive View
+            </button>
+          </div>
         </div>
       </div>
 

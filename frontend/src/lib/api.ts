@@ -96,4 +96,6 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ message, mode, dataset_id: datasetId }),
     }),
+  deleteChat: (chatId: string) => apiFetch<{ ok: boolean }>(`/chats/${chatId}`, { method: "DELETE" }),
+  exportChatUrl: (chatId: string) => `${API_BASE}/chats/${chatId}/export`,
 };

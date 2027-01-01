@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Activity, AlertTriangle, Plus, RefreshCw } from "lucide-react";
+import { Activity, AlertTriangle, MessageSquarePlus, Plus, RefreshCw } from "lucide-react";
 import { API_BASE, api } from "@/lib/api";
 import type { StreamSource, StreamStats } from "@/types";
 
@@ -9,9 +9,10 @@ interface Props {
   workspaceId: string;
   streams: StreamSource[];
   onStreamCreated: (stream: StreamSource) => void;
+  onInvestigate: (prompt: string) => void;
 }
 
-export default function StreamMonitor({ workspaceId, streams, onStreamCreated }: Props) {
+export default function StreamMonitor({ workspaceId, streams, onStreamCreated, onInvestigate }: Props) {
   const [name, setName] = useState("");
   const [activeId, setActiveId] = useState<string | null>(streams[0]?.id ?? null);
   const [stats, setStats] = useState<StreamStats | null>(null);
@@ -132,8 +133,25 @@ export default function StreamMonitor({ workspaceId, streams, onStreamCreated }:
 
                   {stats.anomalies.length > 0 && (
                     <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-900">
-                      <div className="mb-2 flex items-center gap-1.5 font-semibold">
-                        <AlertTriangle className="h-4 w-4" /> Anomaly Alerts Detected
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 font-semibold">
+                          <AlertTriangle className="h-4 w-4" /> Anomaly Alerts Detected
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const top = stats.anomalies[0];
+                            const prompt =
+                              `Live stream "${activeStream.name}" triggered ${stats.anomalies.length} anomaly alert(s) ` +
+                              `in the last ${stats.window_minutes}m (avg=${stats.avg_value}, min=${stats.min_value}, max=${stats.max_value}). ` +
+                              `Most severe spike: metric "${top.metric}" = ${top.value} (z=${top.z_score}) at ${top.event_ts}. ` +
+                              `Help me diagnose root causes, assess business risk, and list immediate verification checks.`;
+                            onInvestigate(prompt);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-rose-700 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-rose-800"
+                        >
+                          <MessageSquarePlus className="h-3.5 w-3.5" /> Investigate in Chat
+                        </button>
                       </div>
                       <ul className="space-y-1 font-mono">
                         {stats.anomalies.map((a, i) => (

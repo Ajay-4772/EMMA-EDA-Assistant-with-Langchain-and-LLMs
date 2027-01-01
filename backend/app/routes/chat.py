@@ -1,6 +1,7 @@
 import json
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -188,3 +189,94 @@ def send_message(
         detail={"dataset_id": active_dataset_id, "provider": output.proof.get("provider")},
     )
     return {"user_message": serialize_message(user_msg), "assistant_message": serialize_message(assistant_msg)}
+
+
+@router.get("/chats/{chat_id}/export")
+def export_decision_memo(
+    chat_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> PlainTextResponse:
+    """Export a chat thread as a reproducible Markdown Decision Memo with SQL proof & caveats."""
+    chat = db.query(Chat).filter(Chat.id == chat_id, Chat.owner_id == current_user.id).first()
+    if not chat:
+        raise HTTPException(status_code=404, detail="Chat not found.")
+    ws = db.query(Workspace).filter(Workspace.id == chat.workspace_id, Workspace.owner_id == current_user.id).first()
+    dataset = db.get(Dataset, chat.dataset_id) if chat.dataset_id else None
+    msgs = (
+        db.query(Message)
+        .filter(Message.chat_id == chat.id, Message.owner_id == current_user.id)
+        .order_by(Message.created_at.asc())
+        .all()
+    )
+
+    lines: list[str] = [
+        f"# Decision Memo: {chat.title}",
+        "",
+        f"- **Workspace:** {ws.name if ws else 'Unknown'}" + (f" ({ws.industry})" if ws and ws.industry else ""),
+        f"- **Generated:** {utcnow().strftime('%Y-%m-%d %H:%M UTC')}",
+    ]
+    if ws and ws.goals:
+        lines.append(f"- **Goals:** {ws.goals}")
+    if dataset:
+        lines.append(
+            f"- **Dataset:** `{dataset.name}` ({dataset.row_count:,} rows × {dataset.column_count} cols, "
+            f"health score **{dataset.health_score}/100**)"
+        )
+    lines.extend(["", "---", ""])
+
+    for msg in msgs:
+        if msg.role == "user":
+            lines.extend([f"## Question ({msg.mode.capitalize()} View)", "", msg.content, ""])
+        else:
+            lines.extend(["### EMMA Analysis", "", msg.content, ""])
+            table = json.loads(msg.table_json) if msg.table_json else None
+            if table and isinstance(table, list) and len(table) > 0 and isinstance(table[0], dict):
+                cols = list(table[0].keys())
+                lines.append("| " + " | ".join(str(c) for c in cols) + " |")
+                lines.append("| " + " | ".join("---" for _ in cols) + " |")
+                for row in table[:15]:
+                    lines.append("| " + " | ".join(str(row.get(c, "")) for c in cols) + " |")
+                if len(table) > 15:
+                    lines.append(f"\n_Showing first 15 of {len(table)} rows._")
+                lines.append("")
+
+            proof = json.loads(msg.proof_json) if msg.proof_json else None
+            if proof:
+                lines.append(
+                    f"**Proof:** `{proof.get('provider', 'unknown')} / {proof.get('model', 'unknown')}` "
+                    f"· Source: `{proof.get('source', 'n/a')}` · Rows returned: {proof.get('row_count', 0)}"
+                )
+                if proof.get("sql"):
+                    lines.extend(["", "```sql", proof["sql"], "```"])
+                warnings = proof.get("warnings") or []
+                if warnings:
+                    lines.extend(["", "**Data Quality Caveats:**", *[f"- {w}" for w in warnings]])
+                assumptions = proof.get("assumptions") or []
+                if assumptions:
+                    lines.extend(["", "**Assumptions:**", *[f"- {a}" for a in assumptions]])
+                lines.append("")
+            lines.extend(["---", ""])
+
+    record_audit(db, action="chat.export", target_type="chat", target_id=chat.id, owner_id=current_user.id)
+    safe_name = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in chat.title)[:48] or "memo"
+    return PlainTextResponse(
+        content="\n".join(lines),
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="emma_{safe_name}.md"'},
+    )
+
+
+@router.delete("/chats/{chat_id}")
+def delete_chat(
+    chat_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    chat = db.query(Chat).filter(Chat.id == chat_id, Chat.owner_id == current_user.id).first()
+    if not chat:
+        raise HTTPException(status_code=404, detail="Chat not found.")
+    db.delete(chat)
+    db.commit()
+    record_audit(db, action="chat.delete", target_type="chat", target_id=chat_id, owner_id=current_user.id)
+    return {"ok": True}

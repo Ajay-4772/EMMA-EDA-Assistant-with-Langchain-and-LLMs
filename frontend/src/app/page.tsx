@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Activity, Building2, Database, LogOut, MessageSquare, Plus, Upload } from "lucide-react";
+import { Activity, Building2, Database, LogOut, MessageSquare, Plus, Trash2, Upload } from "lucide-react";
 import AuthView from "@/components/AuthView";
 import ChatWorkbench from "@/components/ChatWorkbench";
 import ContextModal from "@/components/ContextModal";
@@ -135,6 +135,27 @@ export default function HomePage() {
     }
   }
 
+  async function handleDeleteChat(chatId: string) {
+    setBannerError("");
+    try {
+      await api.deleteChat(chatId);
+      setChats((prev) => prev.filter((c) => c.id !== chatId));
+      if (activeChatId === chatId) {
+        setActiveChatId(null);
+        setMessages([]);
+      }
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : "Failed to delete chat.");
+    }
+  }
+
+  async function handleInvestigateAnomaly(prompt: string) {
+    setActiveChatId(null);
+    setMessages([]);
+    setTab("chat");
+    await handleSend(prompt);
+  }
+
   async function handleLogout() {
     await api.logout();
     setUser(null);
@@ -210,16 +231,30 @@ export default function HomePage() {
                 <p className="px-2 py-1 text-zinc-400">No chats yet.</p>
               ) : (
                 chats.map((c) => (
-                  <button
+                  <div
                     key={c.id}
-                    type="button"
-                    onClick={() => selectChat(c.id)}
-                    className={`w-full truncate rounded-lg px-2.5 py-1.5 text-left transition ${
-                      activeChatId === c.id && tab === "chat" ? "bg-zinc-100 font-medium text-zinc-950" : "text-zinc-600 hover:bg-zinc-50"
+                    className={`group flex items-center justify-between gap-1 rounded-lg px-2 py-1 transition ${
+                      activeChatId === c.id && tab === "chat" ? "bg-zinc-100 text-zinc-950" : "text-zinc-600 hover:bg-zinc-50"
                     }`}
                   >
-                    {c.title}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => selectChat(c.id)}
+                      className={`min-w-0 flex-1 truncate py-0.5 text-left ${
+                        activeChatId === c.id && tab === "chat" ? "font-medium" : ""
+                      }`}
+                    >
+                      {c.title}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteChat(c.id)}
+                      className="rounded p-1 text-zinc-400 opacity-0 transition hover:bg-rose-50 hover:text-rose-600 group-hover:opacity-100"
+                      title="Delete chat"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
                 ))
               )}
             </div>
@@ -273,6 +308,7 @@ export default function HomePage() {
         <div className="flex min-h-0 flex-1 flex-col">
           {tab === "chat" && (
             <ChatWorkbench
+              chatId={activeChatId}
               dataset={activeDataset}
               messages={messages}
               mode={mode}
@@ -296,6 +332,7 @@ export default function HomePage() {
               workspaceId={workspace.id}
               streams={streams}
               onStreamCreated={(s) => setStreams((prev) => [s, ...prev])}
+              onInvestigate={handleInvestigateAnomaly}
             />
           )}
         </div>

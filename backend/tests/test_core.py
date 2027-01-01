@@ -161,3 +161,31 @@ def test_cross_tenant_isolation_and_upload(tmp_path: Path):
 
     bad_q = client_a.post(f"/api/datasets/{ds_id}/query", json={"sql": "DROP TABLE data"})
     assert bad_q.status_code == 400
+
+
+def test_decision_memo_export_and_chat_delete_isolation():
+    client_a = TestClient(app)
+    client_b = TestClient(app)
+
+    client_a.post("/api/auth/signup", json={"name": "Alice", "email": "alice2@example.com", "password": "Password123!"})
+    ws_a = client_a.get("/api/workspaces").json()["workspaces"][0]["id"]
+    client_b.post("/api/auth/signup", json={"name": "Bob", "email": "bob2@example.com", "password": "Password123!"})
+
+    chat_res = client_a.post("/api/chats", json={"workspace_id": ws_a, "title": "Q1 Revenue Review"})
+    assert chat_res.status_code == 201
+    chat_id = chat_res.json()["id"]
+
+    # Export works for owner and returns Markdown Decision Memo
+    export_a = client_a.get(f"/api/chats/{chat_id}/export")
+    assert export_a.status_code == 200
+    assert "# Decision Memo: Q1 Revenue Review" in export_a.text
+    assert "text/markdown" in export_a.headers["content-type"]
+
+    # Cross-tenant isolation: Bob cannot export or delete Alice's chat
+    assert client_b.get(f"/api/chats/{chat_id}/export").status_code == 404
+    assert client_b.delete(f"/api/chats/{chat_id}").status_code == 404
+
+    # Owner can delete chat
+    assert client_a.delete(f"/api/chats/{chat_id}").status_code == 200
+    assert client_a.get(f"/api/chats/{chat_id}").status_code == 404
+
