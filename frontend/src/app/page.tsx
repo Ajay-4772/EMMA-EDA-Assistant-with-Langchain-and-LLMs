@@ -100,6 +100,34 @@ export default function HomePage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [showDatasetModal]);
 
+  useEffect(() => {
+    function hashToTab(hash: string): Tab {
+      if (hash === "#explorer") return "data";
+      if (hash === "#dashboards") return "dashboards";
+      if (hash === "#streams") return "streams";
+      return "chat";
+    }
+    if (window.location.hash) {
+      setTab(hashToTab(window.location.hash));
+    }
+    function onPopState() {
+      setShowDatasetModal(false);
+      setShowContext(false);
+      setNavOpen(false);
+      setTab(hashToTab(window.location.hash));
+    }
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  function navigateTab(next: Tab) {
+    setTab(next);
+    const hash = next === "data" ? "#explorer" : next === "chat" ? "#chat" : `#${next}`;
+    if (typeof window !== "undefined" && window.location.hash !== hash) {
+      window.history.pushState({ tab: next }, "", hash);
+    }
+  }
+
   async function loadWorkspaceData() {
     try {
       const [{ workspaces }, { connectors: connList }] = await Promise.all([api.listWorkspaces(), api.listConnectors()]);
@@ -116,7 +144,14 @@ export default function HomePage() {
       setStreams(stRes.streams);
       setChats(chRes.chats);
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : "Failed to load workspace.");
+      const msg = err instanceof Error ? err.message : "Failed to load workspace.";
+      const lower = msg.toLowerCase();
+      if (lower.includes("authentication required") || lower.includes("invalid or expired")) {
+        setUser(null);
+        setWorkspace(null);
+        return;
+      }
+      setBannerError(msg);
     }
   }
 
@@ -133,7 +168,10 @@ export default function HomePage() {
   }
 
   async function uploadFile(file: File) {
-    if (!workspace) return;
+    if (!workspace) {
+      setBannerError("Workspace is still loading. Please try again in a moment.");
+      return;
+    }
     setUploading(true);
     setUploadingName(file.name);
     setBannerError("");
@@ -455,7 +493,7 @@ export default function HomePage() {
                   key={id}
                   type="button"
                   onClick={() => {
-                    setTab(id);
+                    navigateTab(id);
                     setNavOpen(false);
                   }}
                   className={`press w-full rounded-xl px-2.5 py-2 text-left text-sm font-medium capitalize ${
@@ -777,7 +815,7 @@ export default function HomePage() {
             onDropFile={uploadFile}
             onOpenContext={() => setShowContext(true)}
             onToggleMode={() => setMode((m) => (m === "analyst" ? "executive" : "analyst"))}
-            onOpenTab={(next) => setTab(next)}
+            onOpenTab={(next) => navigateTab(next)}
             onDetachDataset={() => {
               setActiveDataset(null);
               setSecondaryDataset(null);
@@ -807,6 +845,18 @@ export default function HomePage() {
               setShowDatasetModal(true);
             }}
           />
+        )}
+        {tab !== "chat" && !workspace && (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-10 text-center">
+            <p className="text-sm text-neutral-500">Loading workspace...</p>
+            <button
+              type="button"
+              onClick={loadWorkspaceData}
+              className="press rounded-lg border border-neutral-200 px-3.5 py-1.5 text-xs font-medium text-black hover:bg-neutral-100"
+            >
+              Retry
+            </button>
+          </div>
         )}
         {tab === "data" && workspace && (
           <DataExplorer

@@ -373,7 +373,7 @@ export default function ChatWorkbench({
         </h2>
         {dataset && (
           <div className="animate-fade-up mt-4 flex w-full justify-center" style={{ animationDelay: "60ms" }}>
-            {renderDatasetMetaCard(dataset, "empty", "Click name to inspect")}
+            {renderDatasetMetaCard(dataset, "empty", "")}
           </div>
         )}
         <div className="animate-fade-up relative z-30 mt-6 w-full" style={{ animationDelay: "90ms" }}>

@@ -59,8 +59,8 @@ export default function ContextModal({ workspace, onSaved, onClose }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-neutral-200 bg-white p-6 shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
+      <div className="max-h-[90vh] w-full max-w-3xl overflow-x-hidden overflow-y-auto rounded-2xl border border-neutral-200 bg-white p-6 shadow-xl">
         <div className="mb-5 flex items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold text-black">Company Context</h2>
@@ -111,29 +111,30 @@ export default function ContextModal({ workspace, onSaved, onClose }: Props) {
               </button>
             </div>
             {kpis.map((kpi, i) => (
-              <div key={i} className="grid grid-cols-[1fr_1.4fr_0.8fr_auto] gap-2">
+              <div key={i} className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[1fr_1.4fr_0.9fr_auto]">
                 <input
                   placeholder="Name"
                   value={kpi.name}
                   onChange={(e) => setKpis((prev) => prev.map((x, idx) => (idx === i ? { ...x, name: e.target.value } : x)))}
-                  className="rounded-lg border border-neutral-300 px-2.5 py-1.5 text-xs outline-none focus:border-black"
+                  className="w-full min-w-0 rounded-lg border border-neutral-300 px-2.5 py-1.5 text-xs outline-none focus:border-black"
                 />
                 <input
                   placeholder="Formula"
                   value={kpi.formula}
                   onChange={(e) => setKpis((prev) => prev.map((x, idx) => (idx === i ? { ...x, formula: e.target.value } : x)))}
-                  className="rounded-lg border border-neutral-300 px-2.5 py-1.5 text-xs outline-none focus:border-black"
+                  className="w-full min-w-0 rounded-lg border border-neutral-300 px-2.5 py-1.5 text-xs outline-none focus:border-black"
                 />
                 <input
                   placeholder="Target"
                   value={kpi.target}
                   onChange={(e) => setKpis((prev) => prev.map((x, idx) => (idx === i ? { ...x, target: e.target.value } : x)))}
-                  className="rounded-lg border border-neutral-300 px-2.5 py-1.5 text-xs outline-none focus:border-black"
+                  className="w-full min-w-0 rounded-lg border border-neutral-300 px-2.5 py-1.5 text-xs outline-none focus:border-black"
                 />
                 <button
                   type="button"
                   onClick={() => setKpis((prev) => prev.filter((_, idx) => idx !== i))}
-                  className="rounded-lg p-1.5 text-neutral-400 hover:text-black"
+                  aria-label="Remove KPI"
+                  className="justify-self-end rounded-lg p-1.5 text-red-500 transition hover:bg-red-50 hover:text-red-600"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>

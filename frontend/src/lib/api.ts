@@ -11,7 +11,13 @@ import type {
   Workspace,
 } from "@/types";
 
-export const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000/api";
+// On Vercel deployments, route browser calls through the same-origin `/api/*` proxy
+// (configured in next.config.js) so session cookies are 100% first-party and survive
+// refresh even in Chrome Incognito / strict third-party cookie blockers.
+export const API_BASE =
+  typeof window !== "undefined" && window.location.hostname.endsWith(".vercel.app")
+    ? "/api"
+    : process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000/api";
 
 async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
