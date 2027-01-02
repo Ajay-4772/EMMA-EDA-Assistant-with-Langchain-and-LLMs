@@ -5,7 +5,6 @@ import Link from "next/link";
 import { ArrowLeft, Check, CheckCircle2, Eye, EyeOff, LogOut, RefreshCw, ShieldAlert, Trash2 } from "lucide-react";
 import EmmaLogo from "@/components/EmmaLogo";
 import SessionTimeoutGuard from "@/components/SessionTimeoutGuard";
-import ThemeToggle from "@/components/ThemeToggle";
 import { api } from "@/lib/api";
 
 type AdminTab = "overview" | "users" | "audit" | "storage";
@@ -289,7 +288,6 @@ export default function AdminDashboardPage() {
 
         <div className="flex items-center gap-3 text-xs">
           <span className="hidden text-neutral-500 sm:inline">{overview?.viewer.email}</span>
-          <ThemeToggle variant="icon" />
           <button
             type="button"
             onClick={loadAll}

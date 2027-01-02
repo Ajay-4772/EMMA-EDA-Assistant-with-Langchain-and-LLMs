@@ -4,7 +4,6 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { Check, Eye, EyeOff } from "lucide-react";
 import { api } from "@/lib/api";
 import EmmaLogo from "@/components/EmmaLogo";
-import ThemeToggle from "@/components/ThemeToggle";
 import {
   consumeGoogleRedirectIdToken,
   hasPendingGoogleRedirect,
@@ -209,9 +208,6 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
 
   return (
     <main className="relative flex min-h-screen items-center justify-center bg-white px-4 py-6">
-      <div className="fixed right-4 top-4 z-40">
-        <ThemeToggle variant="icon" />
-      </div>
       <section
         key={shakeKey}
         className={`w-full max-w-[348px] rounded-2xl border border-neutral-200 bg-white p-6 shadow-[0_8px_30px_rgba(0,0,0,0.05)] ${
