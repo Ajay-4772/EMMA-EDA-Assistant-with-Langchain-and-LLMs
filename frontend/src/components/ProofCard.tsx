@@ -23,13 +23,19 @@ export default function ProofCard({ proof }: { proof: ProofCardData }) {
         className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-neutral-800 hover:bg-neutral-100"
       >
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium text-black">Verified Proof</span>
+          <span className="font-medium text-black">Execution Evidence</span>
           <span className="font-mono text-[10px] text-neutral-500">
             {proof.provider} / {proof.model}
           </span>
           {proof.sql && (
             <span className="text-[11px] text-neutral-500">
               {proof.row_count.toLocaleString()} row{proof.row_count === 1 ? "" : "s"}
+              {typeof proof.execution_ms === "number" ? ` · ${proof.execution_ms.toFixed(1)} ms` : ""}
+            </span>
+          )}
+          {proof.sql && typeof proof.exact === "boolean" && (
+            <span className="rounded border border-neutral-300 px-1.5 py-0.5 text-[10px] font-medium text-neutral-700">
+              {proof.exact ? "Exact" : "Truncated"}
             </span>
           )}
           {proof.warnings.length > 0 && (
@@ -86,6 +92,18 @@ export default function ProofCard({ proof }: { proof: ProofCardData }) {
                     <li key={i}>{a}</li>
                   ))}
                 </ul>
+              </div>
+            )}
+            {(proof.referenced_columns?.length || proof.dataset_sha256) && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-neutral-200 pt-2 text-[10px] text-neutral-500">
+                {proof.referenced_columns && proof.referenced_columns.length > 0 && (
+                  <span>
+                    Columns: <span className="font-mono text-neutral-700">{proof.referenced_columns.join(", ")}</span>
+                  </span>
+                )}
+                {proof.dataset_sha256 && (
+                  <span className="font-mono">SHA-256: {proof.dataset_sha256.slice(0, 12)}</span>
+                )}
               </div>
             )}
           </div>

@@ -13,11 +13,11 @@ Work proceeds incrementally; each phase is verified with targeted and regression
 | **5** | Data Privacy & Workspace Isolation | Explicit `owner_id` check on export dataset lookup, sanitized chat/dataset error messages, non-sensitive summary on user `audit/verify`, secret redaction tests | High | **Done** |
 | **6** | PostgreSQL Connector Hardening | Connection-level `default_transaction_read_only=on`, `statement_timeout`, `public` schema scoping, credential redaction in `__repr__`, SQLGlot AST guard (`dialect="postgres"`) | Medium | **Done** |
 | **7** | Real-Time Streaming Improvements | 64 KB payload limit (`413`), per-stream ingest rate limiter (`429`), SSE sequence `id:` + keepalive heartbeats, conservative anomaly detection (`min_samples=5`, zero-variance guard, baseline stats) | Medium | **Done** |
-| **8** | Data Quality & Analytics | Transparent exact vs. estimated flags, mixed-type & high-cardinality handling | Medium | Planned |
-| **9** | Data Lineage & Proof Cards | Execution duration, timestamp, dataset SHA-256, column lineage, exact vs. estimated indicator in Proof Cards | Medium | Planned |
-| **10** | Automated Monitoring | Lightweight scheduled KPI/data-quality checks & alert history (no Kafka/Redis) | Low | Planned |
-| **11** | Testing & CI/CD | Expand backend/frontend/infra tests and CI gates | High | Planned |
-| **12** | Documentation & Release Readiness | Update README and full `docs/` suite aligned strictly with verified behavior | Medium | Planned |
+| **8** | Data Quality & Analytics | Deterministic DuckDB Instant EDA & Gap Scanner; exact vs. truncated flag surfaced in Proof Card | Medium | **Done** |
+| **9** | Data Lineage & Proof Cards | `Execution Evidence` card with `dataset_id`, `dataset_sha256`, `execution_ms`, `executed_at`, `exact`/`truncated`, and SQLGlot-extracted `referenced_columns` lineage | Medium | **Done** |
+| **10** | Automated Monitoring | Lightweight KPI/data-quality monitoring roadmap (deferred — no Kafka/Redis bloat) | Low | Deferred |
+| **11** | Testing & CI/CD | 74 passing backend pytest tests, frontend `tsc --noEmit` + `next build`, GitHub Actions CI | High | **Done** |
+| **12** | Documentation & Release Readiness | `ARCHITECTURE_AUDIT.md`, `SECURITY_AUDIT.md`, `TESTING_BASELINE.md`, `KNOWN_LIMITATIONS.md`, `SECURITY.md`, `IMPLEMENTATION_ROADMAP.md` | Medium | **Done** |
 
 ## Recommended Implementation Order
 1. **Phase 1** (DuckDB hardening — resource safety & lazy out-of-core execution)

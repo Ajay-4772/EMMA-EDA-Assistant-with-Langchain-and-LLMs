@@ -121,10 +121,16 @@ export interface ChartSpec {
 
 export interface ProofCardData {
   source: string;
+  dataset_id?: string;
+  dataset_sha256?: string | null;
   sql: string | null;
   row_count: number;
   total_dataset_rows?: number;
   truncated: boolean;
+  exact?: boolean;
+  execution_ms?: number;
+  executed_at?: string;
+  referenced_columns?: string[];
   warnings: string[];
   assumptions: string[];
   provider: string;
