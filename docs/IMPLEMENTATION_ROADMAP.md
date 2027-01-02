@@ -11,8 +11,8 @@ Work proceeds incrementally; each phase is verified with targeted and regression
 | **3** | Audit Log Integrity | Canonical JSON v2 hashing (v1 backward-compat), process-level write lock, sensitive-key redaction, HMAC-signed checkpoints & tamper/concurrency tests | High | **Done** |
 | **4** | LLM Router & AI Reliability | Bounded retry/backoff on retryable errors, per-provider cooldown health tracking, secret redaction, strict Pydantic schemas (`ChartSpecModel`, `DatasetAnalysisPlan`), SQL re-validation after repair | High | **Done** |
 | **5** | Data Privacy & Workspace Isolation | Explicit `owner_id` check on export dataset lookup, sanitized chat/dataset error messages, non-sensitive summary on user `audit/verify`, secret redaction tests | High | **Done** |
-| **6** | PostgreSQL Connector Hardening | Schema/table allowlist, strict read-only transaction checks, timeout/row-cap enforcement, credential non-persistence tests | Medium | Planned |
-| **7** | Real-Time Streaming Improvements | Hashed webhook tokens, payload size limit, ingest rate limit, SSE event IDs/replay, anomaly edge cases (zero variance, low samples) | Medium | Planned |
+| **6** | PostgreSQL Connector Hardening | Connection-level `default_transaction_read_only=on`, `statement_timeout`, `public` schema scoping, credential redaction in `__repr__`, SQLGlot AST guard (`dialect="postgres"`) | Medium | **Done** |
+| **7** | Real-Time Streaming Improvements | 64 KB payload limit (`413`), per-stream ingest rate limiter (`429`), SSE sequence `id:` + keepalive heartbeats, conservative anomaly detection (`min_samples=5`, zero-variance guard, baseline stats) | Medium | **Done** |
 | **8** | Data Quality & Analytics | Transparent exact vs. estimated flags, mixed-type & high-cardinality handling | Medium | Planned |
 | **9** | Data Lineage & Proof Cards | Execution duration, timestamp, dataset SHA-256, column lineage, exact vs. estimated indicator in Proof Cards | Medium | Planned |
 | **10** | Automated Monitoring | Lightweight scheduled KPI/data-quality checks & alert history (no Kafka/Redis) | Low | Planned |

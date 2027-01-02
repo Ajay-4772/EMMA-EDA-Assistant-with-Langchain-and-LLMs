@@ -95,8 +95,13 @@ def ingest_event(stream_id: str, payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def get_stream_window_stats(stream_id: str, window_minutes: int = 60) -> dict[str, Any]:
-    """Compute rolling window aggregates and simple z-score anomaly flags."""
+def get_stream_window_stats(
+    stream_id: str,
+    window_minutes: int = 60,
+    z_threshold: float = 2.5,
+    min_samples: int = 5,
+) -> dict[str, Any]:
+    """Compute rolling window aggregates and conservative z-score anomaly flags."""
     db_path = _stream_db_path(stream_id)
     if not db_path.exists():
         return {
@@ -107,6 +112,7 @@ def get_stream_window_stats(stream_id: str, window_minutes: int = 60) -> dict[st
             "max_value": None,
             "recent_events": [],
             "anomalies": [],
+            "anomaly_config": {"z_threshold": z_threshold, "min_samples": min_samples},
         }
 
     cutoff = (datetime.now(timezone.utc) - timedelta(minutes=max(1, window_minutes))).replace(tzinfo=None)
@@ -115,17 +121,18 @@ def get_stream_window_stats(stream_id: str, window_minutes: int = 60) -> dict[st
         conn.execute("SET TimeZone = 'UTC'")
         summary = conn.execute(
             """
-            SELECT COUNT(*), AVG(metric_value), MIN(metric_value), MAX(metric_value), STDDEV(metric_value)
+            SELECT COUNT(*), COUNT(metric_value), AVG(metric_value), MIN(metric_value), MAX(metric_value), STDDEV(metric_value)
             FROM events
             WHERE event_ts >= ?
             """,
             [cutoff],
         ).fetchone()
         count = int(summary[0])
-        avg_val = summary[1]
-        min_val = summary[2]
-        max_val = summary[3]
-        std_val = summary[4]
+        numeric_count = int(summary[1])
+        avg_val = summary[2]
+        min_val = summary[3]
+        max_val = summary[4]
+        std_val = summary[5]
 
         recent_raw = conn.execute(
             """
@@ -146,17 +153,21 @@ def get_stream_window_stats(stream_id: str, window_minutes: int = 60) -> dict[st
         ]
 
         anomalies: list[dict[str, Any]] = []
-        if avg_val is not None and std_val and std_val > 0:
+        # Avoid false alerts when history is too sparse or variance is zero.
+        if numeric_count >= min_samples and avg_val is not None and std_val is not None and std_val > 0:
             for item in recent:
                 val = item["value"]
                 if val is not None:
                     z = (val - avg_val) / std_val
-                    if abs(z) >= 2.5:
+                    if abs(z) >= z_threshold:
                         anomalies.append({
                             "event_ts": item["event_ts"],
                             "metric": item["metric"],
                             "value": val,
                             "z_score": round(z, 2),
+                            "baseline_mean": round(avg_val, 4),
+                            "baseline_stddev": round(std_val, 4),
+                            "sample_count": numeric_count,
                         })
 
         return {
@@ -167,6 +178,7 @@ def get_stream_window_stats(stream_id: str, window_minutes: int = 60) -> dict[st
             "max_value": round(max_val, 4) if max_val is not None else None,
             "recent_events": recent,
             "anomalies": anomalies,
+            "anomaly_config": {"z_threshold": z_threshold, "min_samples": min_samples},
         }
     finally:
         conn.close()

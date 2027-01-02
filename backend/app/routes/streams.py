@@ -10,11 +10,15 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit
 from app.core.security import get_current_user
+from app.core.telemetry import SlidingWindowRateLimiter
 from app.db.connection import get_db
 from app.db.models import StreamSource, User, Workspace, utcnow
 from app.engines.streaming import get_stream_window_stats, ingest_event, stream_hub
 
 router = APIRouter(tags=["streams"])
+
+MAX_STREAM_PAYLOAD_BYTES = 64 * 1024  # 64 KB per event
+_stream_rate_limiter = SlidingWindowRateLimiter(max_requests=120, window_seconds=60)
 
 
 class CreateStreamRequest(BaseModel):
@@ -95,6 +99,10 @@ async def webhook_ingest(
     stream = db.get(StreamSource, stream_id)
     if not stream or not x_stream_token or not secrets.compare_digest(stream.ingest_token, x_stream_token):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid stream token.")
+    if not _stream_rate_limiter.allow(stream.id):
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Stream ingest rate limit exceeded.")
+    if len(json.dumps(payload, default=str).encode("utf-8")) > MAX_STREAM_PAYLOAD_BYTES:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="Event payload exceeds 64 KB limit.")
 
     event = ingest_event(stream.id, payload)
     stream.event_count += 1
@@ -131,14 +139,16 @@ async def stream_sse(
     queue = stream_hub.subscribe(stream.id)
 
     async def event_generator():
+        seq = 0
         try:
-            yield f"data: {json.dumps({'type': 'connected', 'stream_id': stream.id})}\n\n"
+            yield f"id: {seq}\ndata: {json.dumps({'type': 'connected', 'stream_id': stream.id})}\n\n"
             while True:
                 if await request.is_disconnected():
                     break
                 try:
                     event = await asyncio.wait_for(queue.get(), timeout=15.0)
-                    yield f"data: {json.dumps(event)}\n\n"
+                    seq += 1
+                    yield f"id: {seq}\ndata: {json.dumps(event)}\n\n"
                 except asyncio.TimeoutError:
                     yield ": keepalive\n\n"
         finally:

@@ -1,0 +1,12 @@
+# Known Limitations & Operational Boundaries
+
+This document tracks verified technical limitations so EMMA is never misrepresented beyond what has been implemented and tested.
+
+1. **Single-worker in-process state:** `StreamHub` (SSE subscribers), `TTLCache`, `TelemetryStore`, and `SlidingWindowRateLimiter` live in Python process memory. Multi-worker deployments (`uvicorn --workers > 1`) do not share this state. Suitable for $0 single-worker deployments (e.g., Render free tier / single Docker container).
+2. **Same-database audit hash chain:** `audit_logs` stores the SHA-256 hash chain in the same database as application data. While concurrent writes are serialized inside the worker process (`_audit_lock`) and tampering/reordering/deletion are detected by `verify_audit_chain()`, an attacker with full DB write privileges could rewrite the entire chain from genesis unless signed checkpoints (`create_audit_checkpoint`) are retained **outside** the database.
+3. **Cloud object storage adapters:** `storage_router.py` performs local DuckDB ZSTD Parquet compression (`optimize_to_parquet`). Cloudflare R2, Backblaze B2, and Supabase Storage entries currently report configuration readiness only — remote object upload/download is not yet implemented.
+4. **Webhook ingest token storage:** `stream_sources.ingest_token` is currently stored plaintext in the database to maintain backward compatibility with the deployed schema without a destructive migration. A planned future migration can store SHA-256 hashed tokens and display the raw token only on creation.
+5. **Free-tier LLM privacy & availability:** When using free-tier cloud LLMs (Gemini / Groq), prompts may be subject to provider rate limits and free-tier terms. Avoid sending regulated PII/confidential production rows to free-tier LLMs; use deterministic DuckDB features (`Instant EDA`, SQL Explorer, Gap Scanner) or local Ollama when strict offline privacy is required.
+6. **External connector stubs:** ClickHouse, BigQuery, Snowflake, and Kafka/Redpanda appear in the connector catalog as `adapter_stub` entries — only DuckDB local files, Webhook+SSE streams, and PostgreSQL read-only pushdown are active.
+7. **Frontend automated tests:** Frontend currently verifies via `npx tsc --noEmit` and `npm run build`. Interactive component/E2E tests (Playwright/Vitest) are planned for Phase 11.
+8. **Docker Compose runtime check:** Docker 29.7.2 + Compose v5.4.0 are present, but full container startup smoke-testing is not yet automated in CI.

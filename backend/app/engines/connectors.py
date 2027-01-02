@@ -120,12 +120,18 @@ class PostgresReadOnlyConnector(DataConnector):
         self._url = cleaned
         self._timeout_ms = max(1000, min(timeout_ms, 30_000))
 
+    def __repr__(self) -> str:
+        return f"PostgresReadOnlyConnector(url='[REDACTED]', timeout_ms={self._timeout_ms})"
+
     def _make_engine(self):
         try:
             return create_engine(
                 self._url,
                 pool_pre_ping=True,
-                connect_args={"connect_timeout": 8},
+                connect_args={
+                    "connect_timeout": 8,
+                    "options": f"-c default_transaction_read_only=on -c statement_timeout={self._timeout_ms}",
+                },
                 future=True,
             )
         except ModuleNotFoundError as exc:
@@ -139,7 +145,10 @@ class PostgresReadOnlyConnector(DataConnector):
             with engine.connect() as conn:
                 conn.execute(text("SET TRANSACTION READ ONLY"))
                 version = conn.execute(text("SELECT version()")).scalar()
-                tables = inspect(conn).get_table_names()
+                tables = [
+                    t for t in inspect(conn).get_table_names(schema="public")
+                    if not t.startswith("pg_")
+                ]
                 return {
                     "ok": True,
                     "version": str(version)[:120] if version else "PostgreSQL",
@@ -153,7 +162,10 @@ class PostgresReadOnlyConnector(DataConnector):
         engine = self._make_engine()
         try:
             with engine.connect() as conn:
-                return inspect(conn).get_table_names()
+                return [
+                    t for t in inspect(conn).get_table_names(schema="public")
+                    if not t.startswith("pg_")
+                ]
         finally:
             engine.dispose()
 
