@@ -31,6 +31,7 @@ export default function HomePage() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [showContext, setShowContext] = useState(false);
+  const [showDatasetModal, setShowDatasetModal] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
   const [bannerError, setBannerError] = useState("");
@@ -75,6 +76,7 @@ export default function HomePage() {
       const full = await api.getDataset(ds.id);
       setActiveDataset(full);
       setNavOpen(false);
+      setShowDatasetModal(true);
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : "Failed to load dataset.");
     }
@@ -86,9 +88,9 @@ export default function HomePage() {
     setBannerError("");
     try {
       const uploaded = await api.uploadDataset(workspace.id, file);
-      setDatasets((prev) => [uploaded, ...prev]);
+      setDatasets((prev) => [uploaded, ...prev.filter((d) => d.id !== uploaded.id)]);
       setActiveDataset(uploaded);
-      setTab("data");
+      setTab("chat");
       setNavOpen(false);
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : "Upload failed.");
@@ -507,6 +509,18 @@ export default function HomePage() {
             onToggleMode={() => setMode((m) => (m === "analyst" ? "executive" : "analyst"))}
             onOpenTab={(next) => setTab(next)}
             onDetachDataset={() => setActiveDataset(null)}
+            onInspectDataset={async () => {
+              if (!activeDataset) return;
+              if (!activeDataset.profile) {
+                try {
+                  const full = await api.getDataset(activeDataset.id);
+                  setActiveDataset(full);
+                } catch {
+                  // fall through with current dataset
+                }
+              }
+              setShowDatasetModal(true);
+            }}
           />
         )}
         {tab === "data" && workspace && (
@@ -533,6 +547,46 @@ export default function HomePage() {
           />
         )}
       </main>
+
+      {showDatasetModal && workspace && activeDataset && (
+        <div
+          className="animate-fade-in fixed inset-0 z-[90] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm sm:p-6"
+          onClick={() => setShowDatasetModal(false)}
+        >
+          <div
+            className="relative flex h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-neutral-200 px-5 py-3">
+              <div className="text-sm font-semibold text-black">{activeDataset.name}</div>
+              <button
+                type="button"
+                onClick={() => setShowDatasetModal(false)}
+                className="press rounded-lg p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-black"
+                aria-label="Close dataset modal"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <DataExplorer
+                workspaceId={workspace.id}
+                dataset={activeDataset}
+                connectors={connectors}
+                onDeleted={(id) => {
+                  setDatasets((prev) => prev.filter((d) => d.id !== id));
+                  if (activeDataset?.id === id) setActiveDataset(null);
+                  setShowDatasetModal(false);
+                }}
+                onDatasetCreated={(ds) => {
+                  setDatasets((prev) => [ds, ...prev.filter((d) => d.id !== ds.id)]);
+                  setActiveDataset(ds);
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {showContext && workspace && (
         <ContextModal

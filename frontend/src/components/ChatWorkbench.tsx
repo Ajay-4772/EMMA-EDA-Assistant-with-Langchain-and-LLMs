@@ -24,6 +24,7 @@ interface Props {
   onToggleMode: () => void;
   onOpenTab: (tab: "data" | "streams") => void;
   onDetachDataset: () => void;
+  onInspectDataset: () => void;
 }
 
 export default function ChatWorkbench({
@@ -40,6 +41,7 @@ export default function ChatWorkbench({
   onToggleMode,
   onOpenTab,
   onDetachDataset,
+  onInspectDataset,
 }: Props) {
   const [input, setInput] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -106,10 +108,19 @@ export default function ChatWorkbench({
     <div className={`relative z-30 w-full ${isEmpty ? "mx-auto max-w-2xl" : "bg-white px-6 pb-5 pt-2"}`}>
       {dataset && !isEmpty && (
         <div className="mx-auto mb-2 flex max-w-4xl items-center">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-[11px] text-neutral-700">
-            <Database className="h-3 w-3 shrink-0" />
-            <span className="max-w-[220px] truncate font-medium text-black">{dataset.name}</span>
-            <span className="text-neutral-400">· {dataset.row_count.toLocaleString()} rows</span>
+          <div className="inline-flex items-center gap-1 rounded-full border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-[11px] text-neutral-700">
+            <button
+              type="button"
+              onClick={onInspectDataset}
+              className="inline-flex items-center gap-1.5 hover:text-black"
+              title="Open dataset details, EDA, Quality Check & SQL"
+            >
+              <Database className="h-3 w-3 shrink-0" />
+              <span className="max-w-[220px] truncate font-medium text-black underline-offset-2 hover:underline">
+                {dataset.name}
+              </span>
+              <span className="text-neutral-400">· {dataset.row_count.toLocaleString()} rows</span>
+            </button>
             <button
               type="button"
               onClick={onDetachDataset}
@@ -119,7 +130,7 @@ export default function ChatWorkbench({
             >
               <X className="h-3 w-3" />
             </button>
-          </span>
+          </div>
         </div>
       )}
       <div className="mx-auto flex max-w-4xl items-end gap-2 rounded-2xl border border-neutral-200 bg-white p-2 shadow-[0_6px_28px_rgba(0,0,0,0.06)] transition duration-200 focus-within:border-black focus-within:ring-4 focus-within:ring-black/5">
@@ -276,11 +287,29 @@ export default function ChatWorkbench({
           <span className="text-lg font-semibold tracking-tight text-black">EMMA</span>
         </div>
         <h2 className="animate-fade-up text-center text-3xl font-semibold tracking-tight text-black" style={{ animationDelay: "40ms" }}>
-          {dataset ? dataset.name : "Where should we begin?"}
+          {dataset ? (
+            <button
+              type="button"
+              onClick={onInspectDataset}
+              className="hover:underline underline-offset-4"
+              title="Click to open dataset details, EDA, Quality Check & SQL"
+            >
+              {dataset.name}
+            </button>
+          ) : (
+            "Where should we begin?"
+          )}
         </h2>
         {dataset && (
           <p className="animate-fade-up mt-2 text-center text-sm text-neutral-500" style={{ animationDelay: "60ms" }}>
-            {dataset.row_count.toLocaleString()} rows · Health {dataset.health_score}/100
+            {dataset.row_count.toLocaleString()} rows · Health {dataset.health_score}/100 ·{" "}
+            <button
+              type="button"
+              onClick={onInspectDataset}
+              className="font-medium text-black underline underline-offset-2"
+            >
+              Inspect
+            </button>
           </p>
         )}
         <div className="animate-fade-up relative z-30 mt-6 w-full" style={{ animationDelay: "90ms" }}>
@@ -356,20 +385,6 @@ export default function ChatWorkbench({
                   {m.chart && <EChartView spec={m.chart} />}
                   {m.table && m.table.length > 0 && <DataTable rows={m.table} />}
                   {m.proof && <ProofCard proof={m.proof} />}
-                  {m.followups?.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {m.followups.map((f, i) => (
-                        <button
-                          key={i}
-                          type="button"
-                          onClick={() => submit(f)}
-                          className="lift rounded-full border border-neutral-200 bg-white px-3 py-1 text-[11px] font-medium text-neutral-700 hover:border-black hover:bg-black hover:text-white"
-                        >
-                          {f}
-                        </button>
-                      ))}
-                    </div>
-                  )}
                 </div>
               )}
             </div>

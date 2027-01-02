@@ -170,16 +170,17 @@ Instructions:
 - Write ONE read-only DuckDB SELECT or WITH query against table `data` to compute real numbers for the question.
 - Always double-quote column names that contain spaces or special characters.
 - Do NOT use comments, semicolons, DML, DDL, or file-reading functions.
-- If the user asks for a chart (or a chart clearly aids comparison/trend), specify `chart_spec` with type in ["bar", "line", "scatter", "pie", "histogram"].
-- In `analyst` mode: emphasize statistical precision, edge cases, and caveats.
-- In `executive` mode: lead with the business takeaway ("so what?"), impact, risks, and action.
+- ONLY include `chart_spec` when the user EXPLICITLY asks for a chart, graph, plot, bar chart, line chart, pie chart, or visualization. For simple "list", "show", "top", "count", or "how many" questions, ALWAYS set `chart_spec` to `null`.
+- Keep `answer` short, direct, and easy to read (1-2 crisp sentences max — do NOT repeat the full table or add filler).
+- In `analyst` mode: be concise and accurate.
+- In `executive` mode: lead with the one-line takeaway and action.
 - Return ONLY valid JSON:
 {{
   "sql": "SELECT ...",
-  "answer": "Concise explanation of what we are measuring (exact numbers will be verified from SQL).",
+  "answer": "Short 1-2 sentence direct answer.",
   "chart_spec": null OR {{"type": "bar|line|scatter|pie|histogram", "title": "Chart Title", "x": "col_from_sql_result", "y": "numeric_col_from_sql_result"}},
-  "assumptions": ["assumption 1"],
-  "followups": ["next question 1", "next question 2", "next question 3"]
+  "assumptions": ["short assumption"],
+  "followups": []
 }}
 """
     raw_plan, provider, model = generate_json(plan_prompt, SYSTEM_PROMPT)
@@ -232,7 +233,7 @@ Return the same JSON format.
     except Exception:
         lineage_cols = []
 
-    raw_chart = plan_obj.chart_spec.model_dump() if plan_obj.chart_spec else None
+    raw_chart = plan_obj.chart_spec.model_dump() if (plan_obj.chart_spec and _user_requested_chart(question)) else None
     chart = _build_chart_spec(qres, raw_chart)
     answer = _compose_answer(plan_obj.answer, qres, normalized_mode)
 
@@ -277,18 +278,21 @@ def _format_workspace_context(workspace: Workspace) -> str:
     )
 
 
+def _user_requested_chart(question: str) -> bool:
+    q = (question or "").lower()
+    keywords = ("chart", "graph", "plot", "visual", "visualize", "visualise", "diagram", "bar", "line", "pie", "histogram", "scatter")
+    return any(kw in q for kw in keywords)
+
+
 def _compose_answer(llm_answer: str, qres: QueryResult, mode: str) -> str:
     if not qres.rows:
-        return f"{llm_answer}\n\nNote: The verified query returned 0 matching rows."
+        return f"{llm_answer}\n\nNo matching rows found."
     if len(qres.rows) == 1 and len(qres.columns) == 1:
         col = qres.columns[0]
         val = qres.rows[0][col]
-        prefix = "Executive takeaway" if mode == "executive" else "Computed result"
+        prefix = "Takeaway" if mode == "executive" else "Result"
         return f"{prefix}: **{col} = {val}**.\n\n{llm_answer}".strip()
-    summary = f"Verified across {qres.row_count:,} result row(s)"
-    if qres.truncated:
-        summary += " (display capped)"
-    return f"{llm_answer}\n\n_{summary}._".strip()
+    return (llm_answer or "").strip()
 
 
 def _build_chart_spec(qres: QueryResult, raw_spec: Any) -> dict[str, Any] | None:

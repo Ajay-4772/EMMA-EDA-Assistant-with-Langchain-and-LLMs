@@ -248,6 +248,20 @@ async def upload_dataset(
 
     try:
         dataset_id, saved_path, file_format, sha256 = await save_upload_stream(file)
+        # Deduplicate identical files within the same workspace so quick/menu uploads never duplicate rows.
+        existing = (
+            db.query(Dataset)
+            .filter(
+                Dataset.workspace_id == ws.id,
+                Dataset.owner_id == current_user.id,
+                Dataset.sha256 == sha256,
+            )
+            .first()
+        )
+        if existing:
+            saved_path.unlink(missing_ok=True)
+            return serialize_dataset(existing, include_profile=True)
+
         saved_path, file_format, storage_meta = optimize_to_parquet(saved_path)
         profile, gaps = profile_and_scan_gaps(saved_path)
         r2_key = f"workspaces/{ws.id}/datasets/{dataset_id}.{file_format}"

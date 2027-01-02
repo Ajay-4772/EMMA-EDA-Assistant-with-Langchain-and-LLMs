@@ -1,21 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import * as echarts from "echarts";
 import { Maximize2, Minimize2 } from "lucide-react";
 import type { ChartSpec } from "@/types";
 
-export default function EChartView({ spec }: { spec: ChartSpec }) {
+function ChartCanvas({ spec, isDark, className }: { spec: ChartSpec; isDark: boolean; className: string }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const [isDark, setIsDark] = useState(true);
-  const [expanded, setExpanded] = useState(false);
-
-  useEffect(() => {
-    const sync = () => setIsDark(document.documentElement.classList.contains("dark"));
-    sync();
-    window.addEventListener("emma-theme-change", sync);
-    return () => window.removeEventListener("emma-theme-change", sync);
-  }, []);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -105,25 +97,72 @@ export default function EChartView({ spec }: { spec: ChartSpec }) {
     };
   }, [spec, isDark]);
 
+  return <div ref={containerRef} className={className} />;
+}
+
+export default function EChartView({ spec }: { spec: ChartSpec }) {
+  const [isDark, setIsDark] = useState(true);
+  const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    const sync = () => setIsDark(document.documentElement.classList.contains("dark"));
+    sync();
+    window.addEventListener("emma-theme-change", sync);
+    return () => window.removeEventListener("emma-theme-change", sync);
+  }, []);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setExpanded(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [expanded]);
+
+  const fullscreenModal =
+    expanded && typeof document !== "undefined"
+      ? createPortal(
+          <div
+            className="animate-fade-in fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm sm:p-8"
+            onClick={() => setExpanded(false)}
+          >
+            <div
+              className="relative flex h-[86vh] w-full max-w-6xl flex-col rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => setExpanded(false)}
+                className="press absolute right-4 top-4 z-10 inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 hover:text-black"
+                aria-label="Close fullscreen chart"
+              >
+                <Minimize2 className="h-3.5 w-3.5" />
+                <span>Close</span>
+              </button>
+              <ChartCanvas spec={spec} isDark={isDark} className="min-h-0 w-full flex-1" />
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
   return (
-    <div
-      className={
-        expanded
-          ? "animate-fade-in fixed inset-4 z-50 flex flex-col rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xl"
-          : "relative mt-4 rounded-2xl border border-neutral-200 bg-white p-4"
-      }
-    >
-      <button
-        type="button"
-        onClick={() => setExpanded((v) => !v)}
-        className="press absolute right-3 top-3 z-10 inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2 py-1 text-[11px] font-medium text-neutral-700 hover:bg-neutral-100 hover:text-black"
-        aria-label={expanded ? "Exit fullscreen chart" : "Expand chart"}
-        title={expanded ? "Minimize" : "Expand chart"}
-      >
-        {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-        <span>{expanded ? "Close" : "Expand"}</span>
-      </button>
-      <div ref={containerRef} className={expanded ? "min-h-0 w-full flex-1" : "h-[400px] w-full sm:h-[440px]"} />
-    </div>
+    <>
+      <div className="relative mt-4 rounded-2xl border border-neutral-200 bg-white p-4">
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          className="press absolute right-3 top-3 z-10 inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2 py-1 text-[11px] font-medium text-neutral-700 hover:bg-neutral-100 hover:text-black"
+          aria-label="Expand chart"
+          title="Expand chart"
+        >
+          <Maximize2 className="h-3.5 w-3.5" />
+          <span>Expand</span>
+        </button>
+        <ChartCanvas spec={spec} isDark={isDark} className="h-[380px] w-full sm:h-[420px]" />
+      </div>
+      {fullscreenModal}
+    </>
   );
 }
