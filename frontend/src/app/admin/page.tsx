@@ -33,8 +33,8 @@ export default function AdminDashboardPage() {
     setLoading(true);
     setError("");
     try {
-      const [ov, us, al] = await Promise.all([
-        api.adminOverview(),
+      const ov = await api.adminOverview();
+      const [us, al] = await Promise.all([
         api.adminUsers(),
         api.adminAuditLogs(50),
       ]);
