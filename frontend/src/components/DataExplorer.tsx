@@ -72,6 +72,9 @@ export default function DataExplorer({
     try {
       const report = await api.runEda(dataset.id);
       setEdaReport(report);
+      setTimeout(() => {
+        document.getElementById("emma-eda-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 60);
     } catch (err) {
       setEdaError(err instanceof Error ? err.message : "EDA failed.");
     } finally {
@@ -425,46 +428,79 @@ export default function DataExplorer({
       )}
 
       {edaReport && (
-        <section className="animate-fade-up space-y-4 rounded-xl border border-neutral-200 bg-white p-5">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-black">Instant EDA Report (DuckDB · 0 AI tokens)</h3>
-            <span className="text-xs text-neutral-500">{edaReport.row_count.toLocaleString()} rows analyzed</span>
+        <section id="emma-eda-section" className="animate-fade-up space-y-5 rounded-xl border border-neutral-200 bg-white p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-black">Complete Statistical EDA Report</h3>
+              <p className="text-[11px] text-neutral-500">
+                Exact DuckDB calculations · Mean, Median, Mode, Quartiles, IQR, Variance, StdDev, Skewness, Kurtosis & IQR Outliers
+              </p>
+            </div>
+            <span className="rounded-full bg-neutral-100 px-2.5 py-1 text-[11px] font-medium text-neutral-700">
+              {edaReport.row_count.toLocaleString()} rows analyzed
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-3">
+              <div className="text-[10px] font-medium uppercase tracking-wider text-neutral-500">Rows</div>
+              <div className="mt-0.5 text-lg font-semibold tabular-nums text-black">{edaReport.row_count.toLocaleString()}</div>
+            </div>
+            <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-3">
+              <div className="text-[10px] font-medium uppercase tracking-wider text-neutral-500">Numeric Cols</div>
+              <div className="mt-0.5 text-lg font-semibold tabular-nums text-black">{edaReport.numeric_summary.length}</div>
+            </div>
+            <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-3">
+              <div className="text-[10px] font-medium uppercase tracking-wider text-neutral-500">Categorical Cols</div>
+              <div className="mt-0.5 text-lg font-semibold tabular-nums text-black">{edaReport.top_categories.length}</div>
+            </div>
+            <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-3">
+              <div className="text-[10px] font-medium uppercase tracking-wider text-neutral-500">Correlations</div>
+              <div className="mt-0.5 text-lg font-semibold tabular-nums text-black">{edaReport.correlations.length}</div>
+            </div>
           </div>
 
           {edaReport.numeric_summary.length > 0 && (
             <div>
-              <div className="mb-1.5 text-xs font-medium text-neutral-600">Numeric Summary</div>
-              <DataTable rows={edaReport.numeric_summary} maxHeight="max-h-60" />
+              <div className="mb-1.5 text-xs font-medium text-neutral-600">
+                Descriptive Statistics (Mean, Median, Mode, Spread, Shape & Outliers)
+              </div>
+              <DataTable rows={edaReport.numeric_summary} maxHeight="max-h-96" />
             </div>
           )}
 
           {edaReport.correlations.length > 0 && (
             <div>
               <div className="mb-1.5 text-xs font-medium text-neutral-600">Top Correlations (Pearson r)</div>
-              <DataTable rows={edaReport.correlations} maxHeight="max-h-56" />
+              <DataTable rows={edaReport.correlations} maxHeight="max-h-60" />
             </div>
           )}
 
           {edaReport.top_categories.length > 0 && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {edaReport.top_categories.map((cat) => (
-                <div key={cat.column} className="rounded-lg border border-neutral-200 p-3 text-xs">
-                  <div className="mb-2 flex items-center justify-between font-medium text-black">
-                    <span>{cat.column}</span>
-                    <span className="text-[11px] font-normal text-neutral-500">{cat.distinct_count} distinct</span>
+            <div>
+              <div className="mb-2 text-xs font-medium text-neutral-600">Categorical Frequencies & Mode</div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {edaReport.top_categories.map((cat) => (
+                  <div key={cat.column} className="rounded-lg border border-neutral-200 p-3 text-xs">
+                    <div className="mb-2 flex items-center justify-between font-medium text-black">
+                      <span>{cat.column}</span>
+                      <span className="text-[11px] font-normal text-neutral-500">
+                        {cat.distinct_count} distinct{cat.top_values[0] ? ` · Mode: ${String(cat.top_values[0].value)}` : ""}
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {cat.top_values.map((tv, idx) => (
+                        <div key={idx} className="flex items-center justify-between gap-2">
+                          <span className="truncate text-neutral-700">{String(tv.value)}</span>
+                          <span className="shrink-0 font-mono text-[11px] text-neutral-500">
+                            {tv.count.toLocaleString()} ({tv.percent}%)
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                  <div className="space-y-1.5">
-                    {cat.top_values.map((tv, idx) => (
-                      <div key={idx} className="flex items-center justify-between gap-2">
-                        <span className="truncate text-neutral-700">{String(tv.value)}</span>
-                        <span className="shrink-0 font-mono text-[11px] text-neutral-500">
-                          {tv.count.toLocaleString()} ({tv.percent}%)
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           )}
         </section>

@@ -114,12 +114,25 @@ export const api = {
       numeric_summary: {
         column: string;
         count: number;
+        null_count?: number;
+        null_percent?: number;
+        distinct?: number;
+        zeros?: number;
         min: number | null;
-        max: number | null;
-        mean: number | null;
+        p5?: number | null;
+        q1?: number | null;
         median: number | null;
+        mode?: number | string | null;
+        mean: number | null;
+        q3?: number | null;
+        iqr?: number | null;
         p95: number | null;
+        max: number | null;
+        variance?: number | null;
         stddev: number | null;
+        skewness?: number | null;
+        kurtosis?: number | null;
+        outliers?: number;
       }[];
       top_categories: {
         column: string;

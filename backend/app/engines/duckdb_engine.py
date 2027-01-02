@@ -514,24 +514,66 @@ def run_instant_eda(file_path: Path) -> dict[str, Any]:
                 categorical_cols.append(col_name)
 
         numeric_summary: list[dict[str, Any]] = []
-        for col in numeric_cols[:12]:
+        for col in numeric_cols[:16]:
             qc = _quote_ident(col)
             row = conn.execute(
                 f"""
-                SELECT COUNT({qc}), MIN({qc}), MAX({qc}), AVG({qc}),
-                       quantile_cont({qc}, 0.5), quantile_cont({qc}, 0.95), STDDEV({qc})
+                SELECT COUNT({qc}),
+                       COUNT(*) - COUNT({qc}),
+                       COUNT(DISTINCT {qc}),
+                       SUM(CASE WHEN {qc} = 0 THEN 1 ELSE 0 END),
+                       MIN({qc}),
+                       quantile_cont({qc}, 0.05),
+                       quantile_cont({qc}, 0.25),
+                       quantile_cont({qc}, 0.5),
+                       quantile_cont({qc}, 0.75),
+                       quantile_cont({qc}, 0.95),
+                       MAX({qc}),
+                       AVG({qc}),
+                       VAR_SAMP({qc}),
+                       STDDEV_SAMP({qc}),
+                       SKEWNESS({qc}),
+                       KURTOSIS({qc})
                 FROM data
                 """
             ).fetchone()
+            mode_row = conn.execute(
+                f"SELECT {qc}, COUNT(*) FROM data WHERE {qc} IS NOT NULL GROUP BY {qc} ORDER BY 2 DESC LIMIT 1"
+            ).fetchone()
+            count_val = int(row[0] or 0)
+            null_val = int(row[1] or 0)
+            q1 = _json_safe(row[6])
+            q3 = _json_safe(row[8])
+            iqr = round(float(q3) - float(q1), 4) if (q1 is not None and q3 is not None) else None
+            outlier_count = 0
+            if iqr is not None and iqr > 0:
+                lo = float(q1) - 1.5 * iqr
+                hi = float(q3) + 1.5 * iqr
+                outlier_count = int(
+                    conn.execute(f"SELECT COUNT(*) FROM data WHERE {qc} IS NOT NULL AND ({qc} < {lo} OR {qc} > {hi})").fetchone()[0]
+                )
             numeric_summary.append({
                 "column": col,
-                "count": int(row[0]),
-                "min": _json_safe(row[1]),
-                "max": _json_safe(row[2]),
-                "mean": _json_safe(row[3]),
-                "median": _json_safe(row[4]),
-                "p95": _json_safe(row[5]),
-                "stddev": _json_safe(row[6]),
+                "count": count_val,
+                "null_count": null_val,
+                "null_percent": round(null_val / max(row_count, 1) * 100, 1),
+                "distinct": int(row[2] or 0),
+                "zeros": int(row[3] or 0),
+                "min": _json_safe(row[4]),
+                "p5": _json_safe(row[5]),
+                "q1": q1,
+                "median": _json_safe(row[7]),
+                "mode": _json_safe(mode_row[0]) if mode_row else None,
+                "mean": _json_safe(row[11]),
+                "q3": q3,
+                "iqr": iqr,
+                "p95": _json_safe(row[9]),
+                "max": _json_safe(row[10]),
+                "variance": _json_safe(row[12]),
+                "stddev": _json_safe(row[13]),
+                "skewness": _json_safe(row[14]),
+                "kurtosis": _json_safe(row[15]),
+                "outliers": outlier_count,
             })
 
         top_categories: list[dict[str, Any]] = []

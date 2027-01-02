@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Building2, Check, ChevronDown, Copy, Download, LogOut, Menu, MoreHorizontal, Pencil, Plus, Share2, Trash2, Upload, X } from "lucide-react";
+import { ArrowLeft, Building2, Check, ChevronDown, Copy, Download, LogOut, Menu, MoreHorizontal, Pencil, Plus, Share2, Trash2, Upload, X } from "lucide-react";
 import AuthView from "@/components/AuthView";
 import ChatWorkbench from "@/components/ChatWorkbench";
 import ConfirmModal from "@/components/ConfirmModal";
@@ -482,20 +482,33 @@ export default function HomePage() {
         onChange={handleUpload}
       />
 
-      {/* Minimal floating top-left menu toggle button */}
-      <button
-        type="button"
-        onClick={() => {
-          setNavOpen((v) => !v);
-          setProfileOpen(false);
-          setChatMenuOpen(false);
-        }}
-        className="press fixed left-3 top-3 z-50 grid h-9 w-9 place-items-center rounded-xl border border-neutral-200 bg-white/95 text-black shadow-sm backdrop-blur-md hover:bg-neutral-100"
-        aria-label={navOpen ? "Close menu" : "Open menu"}
-        aria-expanded={navOpen}
-      >
-        {navOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-      </button>
+      {/* Minimal floating top-left menu toggle (+ quick Back arrow on Explorer / Dashboards / Streams) */}
+      <div className="fixed left-3 top-3 z-50 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            setNavOpen((v) => !v);
+            setProfileOpen(false);
+            setChatMenuOpen(false);
+          }}
+          className="press grid h-9 w-9 place-items-center rounded-xl border border-neutral-200 bg-white/95 text-black shadow-sm backdrop-blur-md hover:bg-neutral-100"
+          aria-label={navOpen ? "Close menu" : "Open menu"}
+          aria-expanded={navOpen}
+        >
+          {navOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+        </button>
+        {tab !== "chat" && !navOpen && (
+          <button
+            type="button"
+            onClick={() => navigateTab("chat")}
+            className="press inline-flex h-9 items-center gap-1 rounded-xl border border-neutral-200 bg-white/95 px-2.5 text-xs font-medium text-black shadow-sm backdrop-blur-md hover:bg-neutral-100"
+            aria-label="Back to Chat"
+            title="Back to Chat"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+        )}
+      </div>
 
       {/* Top-right Chat options menu (Share, Export, Delete) */}
       {tab === "chat" && activeChatId && (
