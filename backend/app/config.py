@@ -54,6 +54,10 @@ class Settings:
     max_upload_bytes: int
     query_timeout_seconds: int
     max_result_rows: int
+    duckdb_memory_limit: str
+    duckdb_threads: int
+    duckdb_max_concurrency: int
+    duckdb_temp_dir: Path
     jwt_secret: str
     jwt_secret_ephemeral: bool
     jwt_ttl_seconds: int
@@ -107,6 +111,9 @@ def load_settings() -> Settings:
     order_raw = os.getenv("LLM_PROVIDER_ORDER", "gemini,groq,ollama")
     provider_order = [p.strip().lower() for p in order_raw.split(",") if p.strip()]
 
+    duckdb_temp_dir = data_dir / "duckdb_tmp"
+    duckdb_temp_dir.mkdir(parents=True, exist_ok=True)
+
     return Settings(
         app_name="EMMA Analytics Workbench",
         data_dir=data_dir,
@@ -114,8 +121,12 @@ def load_settings() -> Settings:
         database_url=database_url,
         allowed_origins=allowed_origins,
         max_upload_bytes=int(os.getenv("MAX_UPLOAD_MB", "100")) * 1024 * 1024,
-        query_timeout_seconds=int(os.getenv("QUERY_TIMEOUT_SECONDS", "10")),
-        max_result_rows=int(os.getenv("MAX_RESULT_ROWS", "200")),
+        query_timeout_seconds=max(1, int(os.getenv("QUERY_TIMEOUT_SECONDS", "10"))),
+        max_result_rows=max(1, int(os.getenv("MAX_RESULT_ROWS", "200"))),
+        duckdb_memory_limit=os.getenv("DUCKDB_MEMORY_LIMIT", "512MB").strip() or "512MB",
+        duckdb_threads=max(1, min(int(os.getenv("DUCKDB_THREADS", "2")), 8)),
+        duckdb_max_concurrency=max(1, min(int(os.getenv("DUCKDB_MAX_CONCURRENCY", "4")), 32)),
+        duckdb_temp_dir=duckdb_temp_dir,
         jwt_secret=jwt_secret,
         jwt_secret_ephemeral=jwt_secret_ephemeral,
         jwt_ttl_seconds=int(os.getenv("JWT_TTL_SECONDS", "86400")),

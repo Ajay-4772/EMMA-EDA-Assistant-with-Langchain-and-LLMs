@@ -4,19 +4,102 @@ Replaces in-memory Pandas with vectorized columnar SQL execution,
 strict read-only sandboxing, automated dataset profiling, and Gap Scanning.
 """
 
+import logging
 import math
 import re
+import tempfile
+import threading
+import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Generator
 
 import duckdb
 
 from app.config import settings
 
+logger = logging.getLogger("emma.duckdb")
+
 
 class QuerySafetyError(ValueError):
     """Raised when generated or user SQL violates read-only sandbox rules."""
+
+
+class QueryTimeoutError(TimeoutError):
+    """Raised when a DuckDB query exceeds configured execution timeout."""
+
+
+class EngineBusyError(RuntimeError):
+    """Raised when max concurrent DuckDB analytical executions are saturated."""
+
+
+# Concurrency guard shared across analytical queries in this worker process.
+_concurrency_lock = threading.Lock()
+_concurrency_sem = threading.BoundedSemaphore(settings.duckdb_max_concurrency)
+_concurrency_limit = settings.duckdb_max_concurrency
+
+
+def _get_semaphore() -> threading.BoundedSemaphore:
+    """Recreate semaphore only if configuration changed dynamically (e.g., in tests)."""
+    global _concurrency_sem, _concurrency_limit
+    if _concurrency_limit != settings.duckdb_max_concurrency:
+        with _concurrency_lock:
+            if _concurrency_limit != settings.duckdb_max_concurrency:
+                _concurrency_limit = settings.duckdb_max_concurrency
+                _concurrency_sem = threading.BoundedSemaphore(_concurrency_limit)
+    return _concurrency_sem
+
+
+@contextmanager
+def _managed_duckdb_connection(
+    timeout_seconds: int | None = None,
+    acquire_timeout: float = 2.0,
+) -> Generator[tuple[duckdb.DuckDBPyConnection, threading.Event], None, None]:
+    """Acquire a concurrency slot, configure resource limits & temp dir, and enforce timeout cancellation."""
+    sem = _get_semaphore()
+    if not sem.acquire(timeout=acquire_timeout):
+        logger.warning("duckdb_engine_busy max_concurrency=%s", settings.duckdb_max_concurrency)
+        raise EngineBusyError("Analytics engine is busy processing other queries. Please retry shortly.")
+
+    timeout = max(1, int(timeout_seconds or settings.query_timeout_seconds))
+    timed_out = threading.Event()
+    temp_dir = tempfile.TemporaryDirectory(prefix="emma_duck_", dir=str(settings.duckdb_temp_dir))
+    # Use a scoped temp DuckDB database file so DuckDB can materialize & spill out-of-core
+    # while allowing `SET enable_external_access = false` to completely lock down file I/O.
+    work_db = Path(temp_dir.name) / "work.duckdb"
+    conn = duckdb.connect(database=str(work_db))
+    timer: threading.Timer | None = None
+
+    def _cancel() -> None:
+        timed_out.set()
+        try:
+            conn.interrupt()
+        except Exception:
+            pass
+
+    try:
+        conn.execute(f"SET threads = {int(settings.duckdb_threads)}")
+        mem = settings.duckdb_memory_limit.replace("'", "")
+        conn.execute(f"SET memory_limit = '{mem}'")
+        tmp_sql = temp_dir.name.replace("'", "''")
+        conn.execute(f"SET temp_directory = '{tmp_sql}'")
+
+        timer = threading.Timer(timeout, _cancel)
+        timer.daemon = True
+        timer.start()
+        yield conn, timed_out
+    finally:
+        if timer is not None:
+            timer.cancel()
+        try:
+            conn.close()
+        finally:
+            try:
+                temp_dir.cleanup()
+            except Exception as cleanup_err:
+                logger.debug("duckdb_temp_cleanup_warning error=%s", type(cleanup_err).__name__)
+            sem.release()
 
 
 # Block mutating, DDL, file-I/O, extension-loading, or system SQL keywords.
@@ -60,7 +143,10 @@ def _json_safe(value: Any) -> Any:
 
 
 def _load_file_into_connection(conn: duckdb.DuckDBPyConnection, file_path: Path, table_name: str = "data") -> None:
-    """Load CSV/TSV/Parquet/JSON/Excel into a DuckDB table safely (server-side path only)."""
+    """Load CSV/TSV/Parquet/JSON/Excel into the isolated temp DuckDB file (out-of-core, disk-backed)."""
+    if not file_path.exists():
+        raise ValueError("Dataset file is missing or was deleted.")
+
     suffix = file_path.suffix.lower()
     posix_path = str(file_path.resolve()).replace("'", "''")
     tbl = _quote_ident(table_name)
@@ -135,29 +221,49 @@ def validate_readonly_sql(sql: str) -> str:
     return cleaned
 
 
-def execute_sandboxed_query(file_path: Path, sql: str, max_rows: int | None = None) -> QueryResult:
+def execute_sandboxed_query(
+    file_path: Path,
+    sql: str,
+    max_rows: int | None = None,
+    timeout_seconds: int | None = None,
+) -> QueryResult:
     """Execute a validated read-only SQL query against the dataset in an isolated DuckDB instance."""
     safe_sql = validate_readonly_sql(sql)
-    limit = max_rows or settings.max_result_rows
+    limit = max(1, int(max_rows or settings.max_result_rows))
+    started = time.perf_counter()
 
-    conn = duckdb.connect(database=":memory:")
-    try:
-        conn.execute("SET threads = 2")
-        conn.execute("SET memory_limit = '512MB'")
-        _load_file_into_connection(conn, file_path, "data")
-        # Lock down external file/network access immediately after loading dataset
-        conn.execute("SET enable_external_access = false")
+    with _managed_duckdb_connection(timeout_seconds=timeout_seconds) as (conn, timed_out):
+        try:
+            _load_file_into_connection(conn, file_path, "data")
+            # Lock down external file/network access immediately after attaching the dataset
+            conn.execute("SET enable_external_access = false")
 
-        wrapped_sql = f"SELECT * FROM ({safe_sql}) AS _emma_subq LIMIT {int(limit) + 1}"
-        cursor = conn.execute(wrapped_sql)
-        columns = [desc[0] for desc in (cursor.description or [])]
-        raw_rows = cursor.fetchall()
+            wrapped_sql = f"SELECT * FROM ({safe_sql}) AS _emma_subq LIMIT {limit + 1}"
+            cursor = conn.execute(wrapped_sql)
+            columns = [desc[0] for desc in (cursor.description or [])]
+            raw_rows = cursor.fetchall()
+        except Exception as exc:
+            if timed_out.is_set() or isinstance(exc, duckdb.InterruptException):
+                logger.warning("duckdb_query_timeout format=%s", file_path.suffix.lower())
+                raise QueryTimeoutError(
+                    f"Query exceeded the {timeout_seconds or settings.query_timeout_seconds}s time limit."
+                ) from exc
+            raise
+
         truncated = len(raw_rows) > limit
         sliced = raw_rows[:limit]
         rows = [
             {col: _json_safe(val) for col, val in zip(columns, row)}
             for row in sliced
         ]
+        elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
+        logger.info(
+            "duckdb_query_ok format=%s rows=%s truncated=%s duration_ms=%s",
+            file_path.suffix.lower(),
+            len(rows),
+            truncated,
+            elapsed_ms,
+        )
         return QueryResult(
             columns=columns,
             rows=rows,
@@ -165,21 +271,23 @@ def execute_sandboxed_query(file_path: Path, sql: str, max_rows: int | None = No
             truncated=truncated,
             sql=safe_sql,
         )
-    finally:
-        conn.close()
 
 
 def profile_and_scan_gaps(file_path: Path, preview_rows: int = 10) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Build a rich dataset profile and automated Gap Scanner findings using DuckDB."""
-    conn = duckdb.connect(database=":memory:")
-    try:
-        conn.execute("SET threads = 2")
-        conn.execute("SET memory_limit = '512MB'")
-        _load_file_into_connection(conn, file_path, "data")
-        conn.execute("SET enable_external_access = false")
+    with _managed_duckdb_connection() as (conn, timed_out):
+        try:
+            _load_file_into_connection(conn, file_path, "data")
+            conn.execute("SET enable_external_access = false")
 
-        row_count = int(conn.execute("SELECT COUNT(*) FROM data").fetchone()[0])
-        schema_rows = conn.execute("DESCRIBE data").fetchall()
+            row_count = int(conn.execute("SELECT COUNT(*) FROM data").fetchone()[0])
+            schema_rows = conn.execute("DESCRIBE data").fetchall()
+            if not schema_rows:
+                raise ValueError("Dataset contains no readable columns.")
+        except Exception as exc:
+            if timed_out.is_set() or isinstance(exc, duckdb.InterruptException):
+                raise QueryTimeoutError("Dataset profiling timed out.") from exc
+            raise
         columns_info: list[dict[str, Any]] = []
         gaps: list[dict[str, Any]] = []
 
@@ -315,21 +423,21 @@ def profile_and_scan_gaps(file_path: Path, preview_rows: int = 10) -> tuple[dict
             "preview": preview,
         }
         return profile, gaps
-    finally:
-        conn.close()
 
 
 def run_instant_eda(file_path: Path) -> dict[str, Any]:
     """Run zero-cost deterministic EDA in DuckDB (summary stats, top categories, correlations)."""
-    conn = duckdb.connect(database=":memory:")
-    try:
-        conn.execute("SET threads = 2")
-        conn.execute("SET memory_limit = '512MB'")
-        _load_file_into_connection(conn, file_path, "data")
-        conn.execute("SET enable_external_access = false")
+    with _managed_duckdb_connection() as (conn, timed_out):
+        try:
+            _load_file_into_connection(conn, file_path, "data")
+            conn.execute("SET enable_external_access = false")
 
-        row_count = int(conn.execute("SELECT COUNT(*) FROM data").fetchone()[0])
-        schema_rows = conn.execute("DESCRIBE data").fetchall()
+            row_count = int(conn.execute("SELECT COUNT(*) FROM data").fetchone()[0])
+            schema_rows = conn.execute("DESCRIBE data").fetchall()
+        except Exception as exc:
+            if timed_out.is_set() or isinstance(exc, duckdb.InterruptException):
+                raise QueryTimeoutError("Instant EDA timed out.") from exc
+            raise
 
         numeric_cols: list[str] = []
         categorical_cols: list[str] = []
@@ -411,5 +519,3 @@ def run_instant_eda(file_path: Path) -> dict[str, Any]:
             "top_categories": top_categories,
             "correlations": correlations[:10],
         }
-    finally:
-        conn.close()

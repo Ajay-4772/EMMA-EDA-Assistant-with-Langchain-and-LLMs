@@ -14,7 +14,14 @@ from app.core.security import get_current_user
 from app.db.connection import get_db
 from app.db.models import Dataset, User, Workspace
 from app.engines.connectors import PostgresReadOnlyConnector, list_connectors_catalog
-from app.engines.duckdb_engine import QuerySafetyError, execute_sandboxed_query, profile_and_scan_gaps, run_instant_eda
+from app.engines.duckdb_engine import (
+    EngineBusyError,
+    QuerySafetyError,
+    QueryTimeoutError,
+    execute_sandboxed_query,
+    profile_and_scan_gaps,
+    run_instant_eda,
+)
 from app.engines.storage_router import list_storage_providers, optimize_to_parquet
 from app.engines.text_analyzer import analyze_unstructured_text, save_structured_rows_csv
 from app.services.data_store import save_upload_stream
@@ -222,8 +229,12 @@ async def upload_dataset(
         profile["storage"] = storage_meta
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except QueryTimeoutError as exc:
+        raise HTTPException(status_code=504, detail=str(exc)) from exc
+    except EngineBusyError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Could not process dataset: {exc}") from exc
+        raise HTTPException(status_code=400, detail="Could not process dataset. Check file format and encoding.") from exc
 
     ds = Dataset(
         id=dataset_id,
@@ -282,8 +293,12 @@ def run_dataset_eda(
         return cached
     try:
         report = run_instant_eda(Path(ds.file_path))
+    except QueryTimeoutError as exc:
+        raise HTTPException(status_code=504, detail=str(exc)) from exc
+    except EngineBusyError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"EDA failed: {exc}") from exc
+        raise HTTPException(status_code=400, detail="EDA could not be completed for this dataset.") from exc
     query_cache.set(cache_key, report)
     record_audit(db, action="dataset.eda", target_type="dataset", target_id=ds.id, owner_id=current_user.id)
     return report
@@ -307,8 +322,12 @@ def query_dataset(
         res = execute_sandboxed_query(Path(ds.file_path), payload.sql)
     except QuerySafetyError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except QueryTimeoutError as exc:
+        raise HTTPException(status_code=504, detail=str(exc)) from exc
+    except EngineBusyError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Query failed: {exc}") from exc
+        raise HTTPException(status_code=400, detail="Query execution failed. Verify column names and SQL syntax.") from exc
     out = {
         "sql": res.sql,
         "columns": res.columns,
