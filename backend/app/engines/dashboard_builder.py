@@ -97,10 +97,11 @@ def build_dataset_dashboard(
         c for c in columns
         if not _is_numeric(str(c.get("type", "")))
         and not _is_date(str(c.get("type", "")), str(c.get("name", "")))
-        and 2 <= int(c.get("distinct_count", 0) or 0) <= 25
-        and not _is_id_like(str(c.get("name", "")), int(c.get("distinct_count", 0) or 0), row_count)
+        and int(c.get("distinct_count", 0) or 0) >= 2
+        and not (str(c.get("name", "")).lower() == "id" or any(h in str(c.get("name", "")).lower() for h in ID_HINTS))
     ]
-    cat_cols.sort(key=lambda c: int(c.get("distinct_count", 0) or 0))
+    # Prefer clean low/medium-cardinality columns first, then fall back to high-cardinality TOP-N columns (e.g. brand_name)
+    cat_cols.sort(key=lambda c: (0 if int(c.get("distinct_count", 0) or 0) <= 25 else 1, int(c.get("distinct_count", 0) or 0)))
 
     date_cols = [c for c in columns if _is_date(str(c.get("type", "")), str(c.get("name", "")))]
 
@@ -192,9 +193,9 @@ def build_dataset_dashboard(
         except Exception:
             pass
 
-    # Chart 2: Secondary Category Pie/Share Chart
-    if len(cat_cols) > 1 and row_count > 0:
-        cat2 = str(cat_cols[1]["name"])
+    # Chart 2: Secondary Category Pie/Share Chart (falls back to primary category if only 1 exists)
+    if cat_cols and row_count > 0:
+        cat2 = str(cat_cols[1]["name"] if len(cat_cols) > 1 else cat_cols[0]["name"])
         qc2 = _quote_ident(cat2)
         if primary_metric:
             qm = _quote_ident(primary_metric)
@@ -221,6 +222,31 @@ def build_dataset_dashboard(
                     "y": "metric_value",
                     "data": res.rows,
                     "subtitle": f"Top {len(res.rows)} segments",
+                })
+        except Exception:
+            pass
+
+    # Chart 2b: Average primary metric by top category (line comparison for trend/ranking readability)
+    if cat_cols and primary_metric and row_count >= 5:
+        cat_avg = str(cat_cols[0]["name"])
+        qca = _quote_ident(cat_avg)
+        qm = _quote_ident(primary_metric)
+        try:
+            res = execute_sandboxed_query(
+                local_path,
+                f"SELECT COALESCE(CAST({qca} AS VARCHAR), 'Unknown') AS category, "
+                f"ROUND(AVG({qm}), 2) AS avg_value "
+                f"FROM data GROUP BY 1 ORDER BY 2 DESC LIMIT 10",
+                max_rows=10,
+            )
+            if len(res.rows) >= 2:
+                charts.append({
+                    "type": "line",
+                    "title": f"Avg {primary_metric} by {cat_avg}",
+                    "x": "category",
+                    "y": "avg_value",
+                    "data": res.rows,
+                    "subtitle": f"Average comparison (top {len(res.rows)})",
                 })
         except Exception:
             pass
@@ -290,8 +316,8 @@ def build_dataset_dashboard(
         except Exception:
             pass
 
-    # Chart 4: Relationship scatter plot if 2+ numeric columns and room left
-    if primary_metric and secondary_metric and row_count >= 3 and len(charts) < 4:
+    # Chart 4: Relationship scatter plot if 2+ numeric columns
+    if primary_metric and secondary_metric and row_count >= 3 and len(charts) < 6:
         qx = _quote_ident(secondary_metric)
         qy = _quote_ident(primary_metric)
         sql = (
@@ -345,7 +371,7 @@ def build_dataset_dashboard(
         "health_score": health_score,
         "kpis": kpis[:6],
         "takeaways": takeaways[:5],
-        "charts": charts[:4],
+        "charts": charts[:6],
         "column_summary": column_summary,
     }
 
@@ -443,7 +469,7 @@ def render_dashboard_html(dashboard: dict[str, Any]) -> str:
 <script>
 const charts = {charts_json};
 const container = document.getElementById('charts');
-const palette = ['#111111', '#404040', '#666666', '#8c8c8c', '#b3b3b3', '#d4d4d4'];
+const palette = ['#2563EB', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#06B6D4', '#EC4899', '#6366F1'];
 charts.forEach((c, idx) => {{
   const box = document.createElement('div');
   box.className = 'chart-box';

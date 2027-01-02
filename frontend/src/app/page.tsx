@@ -248,6 +248,7 @@ export default function HomePage() {
         { afterMessageCount: countAtUpload, dataset: uploaded },
       ]);
       setTab("chat");
+      navigateTab("chat");
       setNavOpen(false);
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : "Upload failed.");
@@ -275,6 +276,7 @@ export default function HomePage() {
         setActiveDataset(ds);
       }
       setTab("chat");
+      navigateTab("chat");
       setNavOpen(false);
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : "Failed to load chat.");
@@ -284,8 +286,16 @@ export default function HomePage() {
   function startNewChat() {
     setActiveChatId(null);
     setMessages([]);
+    setActiveDataset(null);
+    setSecondaryDataset(null);
     setDatasetNotices([]);
-    setTab("chat");
+    if (typeof window !== "undefined") {
+      sessionStorage.removeItem("emma_active_chat_id");
+      sessionStorage.removeItem("emma_active_dataset_id");
+      sessionStorage.removeItem("emma_secondary_dataset_id");
+    }
+    if (fileRef.current) fileRef.current.value = "";
+    navigateTab("chat");
     setNavOpen(false);
   }
 
@@ -916,6 +926,7 @@ export default function HomePage() {
             onDetachDataset={() => {
               setActiveDataset(null);
               setSecondaryDataset(null);
+              if (fileRef.current) fileRef.current.value = "";
             }}
             onSelectSecondaryDataset={setSecondaryDataset}
             onPinMessage={async (msg) => {

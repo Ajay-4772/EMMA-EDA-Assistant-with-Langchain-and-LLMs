@@ -61,11 +61,13 @@ export default function ChatWorkbench({
 }: Props) {
   const [input, setInput] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [pinnedId, setPinnedId] = useState<string | null>(null);
   const [pendingText, setPendingText] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const compareRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -83,10 +85,13 @@ export default function ChatWorkbench({
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setMenuOpen(false);
       }
+      if (compareRef.current && !compareRef.current.contains(e.target as Node)) {
+        setCompareOpen(false);
+      }
     }
-    if (menuOpen) document.addEventListener("mousedown", handleClickOutside);
+    if (menuOpen || compareOpen) document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [menuOpen]);
+  }, [menuOpen, compareOpen]);
 
   function submit(text = input) {
     const trimmed = text.trim();
@@ -239,24 +244,42 @@ export default function ChatWorkbench({
           ) : (
             onSelectSecondaryDataset &&
             availableDatasets.filter((d) => d.id !== dataset.id).length > 0 && (
-              <select
-                value=""
-                onChange={(e) => {
-                  const chosen = availableDatasets.find((d) => d.id === e.target.value) || null;
-                  onSelectSecondaryDataset(chosen);
-                }}
-                aria-label="Compare with second dataset"
-                className="rounded-full border border-dashed border-neutral-300 bg-transparent px-2.5 py-1 text-[11px] text-neutral-600 outline-none hover:border-black hover:text-black"
-              >
-                <option value="">+ Compare dataset</option>
-                {availableDatasets
-                  .filter((d) => d.id !== dataset.id)
-                  .map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
-              </select>
+              <div ref={compareRef} className="relative z-40">
+                <button
+                  type="button"
+                  onClick={() => setCompareOpen((v) => !v)}
+                  aria-expanded={compareOpen}
+                  className="press inline-flex items-center gap-1 rounded-full border border-dashed border-neutral-300 bg-white px-2.5 py-1 text-[11px] font-medium text-neutral-700 hover:border-black hover:text-black"
+                >
+                  <Plus className="h-3 w-3" />
+                  <span>Compare dataset</span>
+                </button>
+                {compareOpen && (
+                  <div className="animate-pop-in absolute bottom-9 left-0 z-50 w-60 rounded-xl border border-neutral-200 bg-white p-1.5 text-xs shadow-xl">
+                    <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
+                      Compare with
+                    </div>
+                    {availableDatasets
+                      .filter((d) => d.id !== dataset.id)
+                      .map((d) => (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() => {
+                            onSelectSecondaryDataset(d);
+                            setCompareOpen(false);
+                          }}
+                          className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-neutral-800 hover:bg-neutral-100 hover:text-black"
+                        >
+                          <span className="min-w-0 flex-1 truncate font-medium">{d.name}</span>
+                          <span className="shrink-0 text-[10px] text-neutral-400">
+                            {d.row_count.toLocaleString()}
+                          </span>
+                        </button>
+                      ))}
+                  </div>
+                )}
+              </div>
             )
           )}
         </div>
