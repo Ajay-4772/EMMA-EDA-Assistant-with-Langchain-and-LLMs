@@ -1,6 +1,7 @@
 import hashlib
 import json
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
@@ -48,6 +49,12 @@ class AnalyzeTextRequest(BaseModel):
     name: str = "logs_analysis"
     text: str
     save_as_dataset: bool = True
+
+
+class QualityCheckRequest(BaseModel):
+    max_missing_percent: float = 10.0
+    max_duplicate_percent: float = 2.0
+    min_health_score: float = 80.0
 
 
 def serialize_dataset(ds: Dataset, include_profile: bool = False) -> dict:
@@ -337,6 +344,76 @@ def query_dataset(
     }
     query_cache.set(cache_key, out)
     return out
+
+
+@router.post("/datasets/{dataset_id}/quality-check")
+def run_quality_check(
+    dataset_id: str,
+    payload: QualityCheckRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Deterministic zero-LLM-token data quality & KPI threshold check (cron/UI ready)."""
+    ds = db.query(Dataset).filter(Dataset.id == dataset_id, Dataset.owner_id == current_user.id).first()
+    if not ds:
+        raise HTTPException(status_code=404, detail="Dataset not found.")
+
+    try:
+        profile, gaps = profile_and_scan_gaps(Path(ds.file_path))
+    except QueryTimeoutError as exc:
+        raise HTTPException(status_code=504, detail=str(exc)) from exc
+    except EngineBusyError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Quality check could not be completed for this dataset.") from exc
+
+    missing_pct = float(profile.get("missing_percent", 0.0))
+    duplicate_pct = float(profile.get("duplicate_percent", 0.0))
+    health_score = float(profile.get("health_score", 100.0))
+
+    alerts: list[dict[str, object]] = []
+    if missing_pct > payload.max_missing_percent:
+        alerts.append({
+            "metric": "missing_percent",
+            "actual": missing_pct,
+            "threshold": payload.max_missing_percent,
+            "message": f"Missing values ({missing_pct}%) exceed threshold ({payload.max_missing_percent}%).",
+        })
+    if duplicate_pct > payload.max_duplicate_percent:
+        alerts.append({
+            "metric": "duplicate_percent",
+            "actual": duplicate_pct,
+            "threshold": payload.max_duplicate_percent,
+            "message": f"Duplicate rows ({duplicate_pct}%) exceed threshold ({payload.max_duplicate_percent}%).",
+        })
+    if health_score < payload.min_health_score:
+        alerts.append({
+            "metric": "health_score",
+            "actual": health_score,
+            "threshold": payload.min_health_score,
+            "message": f"Health score ({health_score}) is below minimum ({payload.min_health_score}).",
+        })
+
+    result = {
+        "dataset_id": ds.id,
+        "status": "alert" if alerts else "pass",
+        "row_count": profile.get("row_count", 0),
+        "missing_percent": missing_pct,
+        "duplicate_percent": duplicate_pct,
+        "health_score": health_score,
+        "alerts": alerts,
+        "gap_count": len(gaps),
+        "checked_at": datetime.now(timezone.utc).isoformat(),
+    }
+    record_audit(
+        db,
+        action="dataset.quality_check",
+        target_type="dataset",
+        target_id=ds.id,
+        owner_id=current_user.id,
+        detail={"status": result["status"], "alert_count": len(alerts)},
+    )
+    return result
 
 
 @router.delete("/datasets/{dataset_id}")

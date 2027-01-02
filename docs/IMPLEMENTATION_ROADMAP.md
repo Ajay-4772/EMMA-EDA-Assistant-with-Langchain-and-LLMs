@@ -15,7 +15,7 @@ Work proceeds incrementally; each phase is verified with targeted and regression
 | **7** | Real-Time Streaming Improvements | 64 KB payload limit (`413`), per-stream ingest rate limiter (`429`), SSE sequence `id:` + keepalive heartbeats, conservative anomaly detection (`min_samples=5`, zero-variance guard, baseline stats) | Medium | **Done** |
 | **8** | Data Quality & Analytics | Deterministic DuckDB Instant EDA & Gap Scanner; exact vs. truncated flag surfaced in Proof Card | Medium | **Done** |
 | **9** | Data Lineage & Proof Cards | `Execution Evidence` card with `dataset_id`, `dataset_sha256`, `execution_ms`, `executed_at`, `exact`/`truncated`, and SQLGlot-extracted `referenced_columns` lineage | Medium | **Done** |
-| **10** | Automated Monitoring | Lightweight KPI/data-quality monitoring roadmap (deferred — no Kafka/Redis bloat) | Low | Deferred |
+| **10** | Automated Monitoring | Lightweight deterministic `POST /api/datasets/{id}/quality-check` threshold endpoint (0 AI tokens, cron/UI ready, audited) | Low | **Done** |
 | **11** | Testing & CI/CD | 74 passing backend pytest tests, frontend `tsc --noEmit` + `next build`, GitHub Actions CI | High | **Done** |
 | **12** | Documentation & Release Readiness | `ARCHITECTURE_AUDIT.md`, `SECURITY_AUDIT.md`, `TESTING_BASELINE.md`, `KNOWN_LIMITATIONS.md`, `SECURITY.md`, `IMPLEMENTATION_ROADMAP.md` | Medium | **Done** |
 
