@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, Check, Copy, Download, FileCode2, FileSpreadsheet, FileText, Printer } from "lucide-react";
 import { api } from "@/lib/api";
 import EChartView from "./EChartView";
+import VisualizationStudio from "./VisualizationStudio";
 
 type DashboardData = Awaited<ReturnType<typeof api.getDatasetDashboard>>;
 
@@ -276,6 +277,16 @@ export default function DatasetDashboard({ datasetId, datasetName, onBack }: Pro
           </ul>
         </section>
       )}
+
+      {/* Custom Visualization Studio (25+ interactive chart types) */}
+      <VisualizationStudio
+        datasetId={data.dataset_id}
+        columns={data.column_summary.map((c) => ({
+          name: c.name,
+          type: c.type,
+          distinct_count: c.distinct_count,
+        }))}
+      />
 
       {/* Charts Grid */}
       {visibleCharts.length > 0 && (

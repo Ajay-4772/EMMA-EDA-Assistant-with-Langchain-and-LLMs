@@ -115,15 +115,29 @@ export interface ChartSpec {
   type:
     | "bar"
     | "horizontal_bar"
+    | "lollipop"
+    | "dot_plot"
+    | "pareto"
     | "line"
     | "area"
-    | "scatter"
+    | "step"
     | "pie"
     | "donut"
+    | "polar_bar"
+    | "gauge"
     | "radar"
     | "funnel"
     | "treemap"
-    | "histogram";
+    | "sunburst"
+    | "waterfall"
+    | "scatter"
+    | "bubble"
+    | "histogram"
+    | "cumulative_histogram"
+    | "ecdf"
+    | "boxplot"
+    | "heatmap"
+    | "parallel";
   title: string;
   x: string;
   y: string;
