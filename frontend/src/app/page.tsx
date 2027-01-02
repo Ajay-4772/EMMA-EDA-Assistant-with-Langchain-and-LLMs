@@ -261,6 +261,7 @@ export default function HomePage() {
 
   async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (file) await uploadFile(file);
   }
 
@@ -1099,6 +1100,10 @@ export default function HomePage() {
               workspaceId={workspace.id}
               dataset={activeDataset}
               connectors={connectors}
+              onUploadClick={() => {
+                setShowDatasetModal(false);
+                fileRef.current?.click();
+              }}
               onDeleted={(id) => {
                 setDatasets((prev) => prev.filter((d) => d.id !== id));
                 if (activeDataset?.id === id) setActiveDataset(null);

@@ -324,7 +324,17 @@ export default function DataExplorer({
             {dataset.row_count.toLocaleString()} rows · {dataset.column_count} columns · {dataset.file_format.toUpperCase()}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {onUploadClick && (
+            <button
+              type="button"
+              onClick={onUploadClick}
+              className="press inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-black hover:border-black hover:bg-neutral-100"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Upload new
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowDashboard(true)}
