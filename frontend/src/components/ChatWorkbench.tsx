@@ -43,7 +43,19 @@ export default function ChatWorkbench({
   const [menuOpen, setMenuOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [pendingText, setPendingText] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!sending) setPendingText(null);
+  }, [sending]);
+
+  useEffect(() => {
+    if (messages.length > 0 || sending) {
+      bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    }
+  }, [messages.length, sending, pendingText]);
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -59,6 +71,8 @@ export default function ChatWorkbench({
     const trimmed = text.trim();
     if (!trimmed || sending) return;
     setInput("");
+    setPendingText(trimmed);
+    setMenuOpen(false);
     onSend(trimmed);
   }
 
@@ -84,12 +98,12 @@ export default function ChatWorkbench({
     if (file) onDropFile(file);
   }
 
-  const isEmpty = messages.length === 0;
+  const isEmpty = messages.length === 0 && !pendingText;
 
   const composer = (
-    <div className={`w-full ${isEmpty ? "mx-auto max-w-2xl" : "bg-white px-6 pb-5 pt-2"}`}>
+    <div className={`relative z-30 w-full ${isEmpty ? "mx-auto max-w-2xl" : "bg-white px-6 pb-5 pt-2"}`}>
       <div className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl border border-neutral-200 bg-white p-2 shadow-[0_6px_28px_rgba(0,0,0,0.06)] transition duration-200 focus-within:border-black focus-within:ring-4 focus-within:ring-black/5">
-        <div ref={menuRef} className="relative shrink-0">
+        <div ref={menuRef} className="relative z-40 shrink-0">
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
@@ -104,7 +118,7 @@ export default function ChatWorkbench({
 
           {menuOpen && (
             <div
-              className={`animate-pop-in absolute left-0 z-30 w-56 rounded-xl border border-neutral-200 bg-white p-1.5 text-xs shadow-lg ${
+              className={`animate-pop-in absolute left-0 z-50 w-56 rounded-xl border border-neutral-200 bg-white p-1.5 text-xs shadow-xl ${
                 isEmpty ? "top-12 origin-top-left" : "bottom-12 origin-bottom-left"
               }`}
             >
@@ -249,11 +263,11 @@ export default function ChatWorkbench({
             {dataset.row_count.toLocaleString()} rows · Health {dataset.health_score}/100
           </p>
         )}
-        <div className="animate-fade-up mt-6 w-full" style={{ animationDelay: "90ms" }}>
+        <div className="animate-fade-up relative z-30 mt-6 w-full" style={{ animationDelay: "90ms" }}>
           {composer}
         </div>
         <div
-          className="animate-fade-up mt-6 flex flex-wrap items-center justify-center gap-2.5 text-xs"
+          className="animate-fade-up relative z-10 mt-6 flex flex-wrap items-center justify-center gap-2.5 text-xs"
           style={{ animationDelay: "140ms" }}
         >
           <button
@@ -341,6 +355,14 @@ export default function ChatWorkbench({
             </div>
           ))}
 
+          {pendingText && (
+            <div className="animate-fade-up flex justify-end">
+              <div className="user-bubble max-w-[78%] rounded-2xl bg-black px-4 py-2.5 text-sm leading-relaxed text-white shadow-sm">
+                <p className="whitespace-pre-wrap">{pendingText}</p>
+              </div>
+            </div>
+          )}
+
           {sending && (
             <div className="animate-fade-in flex items-center gap-1.5 py-2">
               <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "0ms" }} />
@@ -348,6 +370,7 @@ export default function ChatWorkbench({
               <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "320ms" }} />
             </div>
           )}
+          <div ref={bottomRef} className="h-px w-full" />
         </div>
       </div>
 

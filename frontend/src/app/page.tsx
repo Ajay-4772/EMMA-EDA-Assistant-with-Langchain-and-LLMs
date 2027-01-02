@@ -241,9 +241,6 @@ export default function HomePage() {
       >
         <div className="flex-1 space-y-5 overflow-y-auto px-4 py-3 text-xs">
           <div>
-            <div className="mb-1.5 px-2 text-[10px] font-medium uppercase tracking-wider text-neutral-400">
-              Navigate
-            </div>
             <div className="space-y-0.5">
               {(["chat", "data", "streams"] as Tab[]).map((id) => (
                 <button
