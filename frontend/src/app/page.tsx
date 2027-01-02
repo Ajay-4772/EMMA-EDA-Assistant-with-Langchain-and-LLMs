@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Building2, Download, LogOut, Menu, Plus, Trash2, Upload, X } from "lucide-react";
+import { Building2, Check, ChevronDown, Download, LogOut, Menu, Plus, Trash2, Upload, X } from "lucide-react";
 import AuthView from "@/components/AuthView";
 import ChatWorkbench from "@/components/ChatWorkbench";
 import ContextModal from "@/components/ContextModal";
@@ -27,6 +27,7 @@ export default function HomePage() {
   const [tab, setTab] = useState<Tab>("chat");
   const [navOpen, setNavOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [showContext, setShowContext] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -293,16 +294,64 @@ export default function HomePage() {
               >
                 <Building2 className="h-4 w-4" /> Company context
               </button>
-              <button
-                type="button"
-                onClick={() => setMode((m) => (m === "analyst" ? "executive" : "analyst"))}
-                className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-neutral-800 transition hover:bg-neutral-100"
-              >
-                <span>Mode</span>
-                <span className="rounded bg-neutral-100 px-2 py-0.5 text-[11px] font-medium capitalize text-black">
-                  {mode}
-                </span>
-              </button>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setModeMenuOpen((v) => !v)}
+                  aria-expanded={modeMenuOpen}
+                  aria-haspopup="listbox"
+                  className="press flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-neutral-800 hover:bg-neutral-100"
+                >
+                  <span>Mode</span>
+                  <span className="inline-flex items-center gap-1 rounded bg-neutral-100 px-2 py-0.5 text-[11px] font-medium capitalize text-black">
+                    {mode}
+                    <ChevronDown
+                      className={`h-3 w-3 transition-transform duration-200 ${modeMenuOpen ? "rotate-180" : ""}`}
+                    />
+                  </span>
+                </button>
+                {modeMenuOpen && (
+                  <div
+                    role="listbox"
+                    className="animate-pop-in mt-1 space-y-0.5 rounded-xl border border-neutral-200 bg-white p-1.5 shadow-lg"
+                  >
+                    {(
+                      [
+                        { id: "analyst", label: "Analyst", desc: "Detailed SQL, charts & deep dives" },
+                        { id: "executive", label: "Executive", desc: "Concise business takeaways" },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="option"
+                        aria-selected={mode === opt.id}
+                        onClick={() => {
+                          setMode(opt.id);
+                          setModeMenuOpen(false);
+                        }}
+                        className={`press flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left ${
+                          mode === opt.id
+                            ? "bg-black text-white"
+                            : "text-neutral-800 hover:bg-neutral-100"
+                        }`}
+                      >
+                        <div>
+                          <div className="text-xs font-medium">{opt.label}</div>
+                          <div
+                            className={`text-[10px] ${
+                              mode === opt.id ? "text-neutral-300" : "text-neutral-500"
+                            }`}
+                          >
+                            {opt.desc}
+                          </div>
+                        </div>
+                        {mode === opt.id && <Check className="h-3.5 w-3.5 shrink-0" />}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
               {activeChatId && messages.length > 0 && (
                 <a
                   href={api.exportChatUrl(activeChatId)}
