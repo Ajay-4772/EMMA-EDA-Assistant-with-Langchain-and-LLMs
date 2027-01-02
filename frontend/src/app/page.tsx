@@ -51,6 +51,7 @@ export default function HomePage() {
   const [deletingTarget, setDeletingTarget] = useState(false);
   const [bannerError, setBannerError] = useState("");
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const sessionRestoredRef = useRef(false);
 
   useEffect(() => {
     api
@@ -149,6 +150,43 @@ export default function HomePage() {
       setDatasets(dsRes.datasets);
       setStreams(stRes.streams);
       setChats(chRes.chats);
+
+      // Restore the user's active working view across page refreshes (cleared on Logout)
+      if (typeof window !== "undefined") {
+        const savedMode = sessionStorage.getItem("emma_mode");
+        if (savedMode === "analyst" || savedMode === "executive") setMode(savedMode);
+
+        const savedChatId = sessionStorage.getItem("emma_active_chat_id");
+        const savedDsId = sessionStorage.getItem("emma_active_dataset_id");
+        const savedSecId = sessionStorage.getItem("emma_secondary_dataset_id");
+
+        if (savedChatId && chRes.chats.some((c) => c.id === savedChatId)) {
+          try {
+            const chatRes = await api.getChat(savedChatId);
+            setActiveChatId(savedChatId);
+            setMessages(chatRes.messages);
+            if (!savedDsId && chatRes.chat.dataset_id) {
+              const fullDs = await api.getDataset(chatRes.chat.dataset_id);
+              setActiveDataset(fullDs);
+            }
+          } catch {
+            sessionStorage.removeItem("emma_active_chat_id");
+          }
+        }
+        if (savedDsId && dsRes.datasets.some((d) => d.id === savedDsId)) {
+          try {
+            const fullDs = await api.getDataset(savedDsId);
+            setActiveDataset(fullDs);
+          } catch {
+            sessionStorage.removeItem("emma_active_dataset_id");
+          }
+        }
+        if (savedSecId && dsRes.datasets.some((d) => d.id === savedSecId)) {
+          const sec = dsRes.datasets.find((d) => d.id === savedSecId) || null;
+          setSecondaryDataset(sec);
+        }
+      }
+      sessionRestoredRef.current = true;
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to load workspace.";
       const lower = msg.toLowerCase();
@@ -330,7 +368,37 @@ export default function HomePage() {
     await handleSend(prompt);
   }
 
+  useEffect(() => {
+    if (typeof window === "undefined" || !sessionRestoredRef.current) return;
+    if (activeChatId) sessionStorage.setItem("emma_active_chat_id", activeChatId);
+    else sessionStorage.removeItem("emma_active_chat_id");
+  }, [activeChatId]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !sessionRestoredRef.current) return;
+    if (activeDataset?.id) sessionStorage.setItem("emma_active_dataset_id", activeDataset.id);
+    else sessionStorage.removeItem("emma_active_dataset_id");
+  }, [activeDataset]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !sessionRestoredRef.current) return;
+    if (secondaryDataset?.id) sessionStorage.setItem("emma_secondary_dataset_id", secondaryDataset.id);
+    else sessionStorage.removeItem("emma_secondary_dataset_id");
+  }, [secondaryDataset]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !sessionRestoredRef.current) return;
+    sessionStorage.setItem("emma_mode", mode);
+  }, [mode]);
+
   async function handleLogout() {
+    sessionRestoredRef.current = false;
+    if (typeof window !== "undefined") {
+      sessionStorage.removeItem("emma_active_chat_id");
+      sessionStorage.removeItem("emma_active_dataset_id");
+      sessionStorage.removeItem("emma_secondary_dataset_id");
+      sessionStorage.removeItem("emma_mode");
+    }
     await api.logout();
     setUser(null);
     setWorkspace(null);
