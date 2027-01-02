@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Activity, ArrowUp, Building2, Check, Copy, Database, Download, Plus, Upload } from "lucide-react";
+import { Activity, ArrowUp, Building2, Check, Copy, Database, Download, Plus, Upload, X } from "lucide-react";
 import type { ChatMessage, Dataset } from "@/types";
 import DataTable from "./DataTable";
 import EChartView from "./EChartView";
@@ -23,6 +23,7 @@ interface Props {
   onOpenContext: () => void;
   onToggleMode: () => void;
   onOpenTab: (tab: "data" | "streams") => void;
+  onDetachDataset: () => void;
 }
 
 export default function ChatWorkbench({
@@ -38,6 +39,7 @@ export default function ChatWorkbench({
   onOpenContext,
   onToggleMode,
   onOpenTab,
+  onDetachDataset,
 }: Props) {
   const [input, setInput] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -102,6 +104,24 @@ export default function ChatWorkbench({
 
   const composer = (
     <div className={`relative z-30 w-full ${isEmpty ? "mx-auto max-w-2xl" : "bg-white px-6 pb-5 pt-2"}`}>
+      {dataset && !isEmpty && (
+        <div className="mx-auto mb-2 flex max-w-4xl items-center">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-[11px] text-neutral-700">
+            <Database className="h-3 w-3 shrink-0" />
+            <span className="max-w-[220px] truncate font-medium text-black">{dataset.name}</span>
+            <span className="text-neutral-400">· {dataset.row_count.toLocaleString()} rows</span>
+            <button
+              type="button"
+              onClick={onDetachDataset}
+              aria-label="Detach dataset"
+              title="Detach dataset"
+              className="ml-0.5 rounded-full p-0.5 text-neutral-400 transition hover:bg-neutral-200 hover:text-black"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </span>
+        </div>
+      )}
       <div className="mx-auto flex max-w-4xl items-end gap-2 rounded-2xl border border-neutral-200 bg-white p-2 shadow-[0_6px_28px_rgba(0,0,0,0.06)] transition duration-200 focus-within:border-black focus-within:ring-4 focus-within:ring-black/5">
         <div ref={menuRef} className="relative z-40 shrink-0">
           <button

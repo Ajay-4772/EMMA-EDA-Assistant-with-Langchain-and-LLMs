@@ -505,6 +505,7 @@ export default function HomePage() {
             onOpenContext={() => setShowContext(true)}
             onToggleMode={() => setMode((m) => (m === "analyst" ? "executive" : "analyst"))}
             onOpenTab={(next) => setTab(next)}
+            onDetachDataset={() => setActiveDataset(null)}
           />
         )}
         {tab === "data" && workspace && (
