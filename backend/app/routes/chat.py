@@ -364,7 +364,7 @@ def export_decision_memo(
         opt.grid = {{ left: 52, right: 20, top: 20, bottom: 58, containLabel: true }};
         opt.xAxis = {{ type: 'category', data: cats, axisLabel: {{ rotate: cats.length > 6 ? 24 : 0 }} }};
         opt.yAxis = {{ type: 'value' }};
-        opt.series = [{{ type: 'bar', data: vals.map((v, i) => ({{ value: v, itemStyle: {{ color: palette[i % palette.length], borderRadius: [5, 5, 0, 0] }} }})) }}];
+        opt.series = [{{ type: 'bar', barMaxWidth: 42, data: vals, itemStyle: {{ color: spec.type === 'histogram' ? '#4F46E5' : '#2563EB', borderRadius: [4, 4, 0, 0] }} }}];
       }}
       chart.setOption(opt);
       window.addEventListener('resize', () => chart.resize());

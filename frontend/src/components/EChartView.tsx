@@ -39,6 +39,12 @@ function buildOption(spec: ChartSpec, activeType: ChartSpec["type"], isDark: boo
     itemStyle: { color: CHART_PALETTE[i % CHART_PALETTE.length] },
   }));
 
+  const PRIMARY = "#2563EB";
+  const HIST_COLOR = "#4F46E5";
+  const CUMULATIVE_COLOR = "#059669";
+  const NEGATIVE_COLOR = "#EF4444";
+  const TOTAL_COLOR = isDark ? "#E5E7EB" : "#0F172A";
+
   const baseTitle = { text: spec.title, left: "center" as const, textStyle: { fontSize: 14, fontWeight: 600, color: fg } };
   const baseTooltip = { backgroundColor: tooltipBg, borderColor: tooltipBorder, textStyle: { color: fg } };
 
@@ -338,7 +344,8 @@ function buildOption(spec: ChartSpec, activeType: ChartSpec["type"], isDark: boo
         {
           type: "bar",
           coordinateSystem: "polar",
-          data: values.map((v, i) => ({ value: v, itemStyle: { color: CHART_PALETTE[i % CHART_PALETTE.length] } })),
+          data: values,
+          itemStyle: { color: PRIMARY, borderRadius: 4 },
         },
       ],
     };
@@ -391,15 +398,14 @@ function buildOption(spec: ChartSpec, activeType: ChartSpec["type"], isDark: boo
         isDot
           ? {
               type: "scatter",
-              symbolSize: 14,
-              data: values.map((v, i) => ({ value: v, itemStyle: { color: CHART_PALETTE[i % CHART_PALETTE.length] } })),
+              symbolSize: 12,
+              data: values,
+              itemStyle: { color: PRIMARY },
             }
           : {
               type: "bar",
-              data: values.map((v, i) => ({
-                value: v,
-                itemStyle: { color: CHART_PALETTE[i % CHART_PALETTE.length], borderRadius: [0, 6, 6, 0] },
-              })),
+              data: values,
+              itemStyle: { color: PRIMARY, borderRadius: [0, 5, 5, 0] },
             },
       ],
     };
@@ -414,8 +420,8 @@ function buildOption(spec: ChartSpec, activeType: ChartSpec["type"], isDark: boo
       xAxis: { type: "category", data: categories, axisLabel: { rotate: categories.length > 6 ? 26 : 0, color: muted, fontSize: 11 }, axisLine: { lineStyle: { color: split } } },
       yAxis: { type: "value", axisLabel: { color: muted, fontSize: 11 }, splitLine: { lineStyle: { color: split } } },
       series: [
-        { type: "bar", barWidth: 3, data: values.map((v, i) => ({ value: v, itemStyle: { color: CHART_PALETTE[i % CHART_PALETTE.length] } })) },
-        { type: "scatter", symbolSize: 12, data: values.map((v, i) => ({ value: v, itemStyle: { color: CHART_PALETTE[i % CHART_PALETTE.length] } })) },
+        { type: "bar", barWidth: 3, data: values, itemStyle: { color: PRIMARY } },
+        { type: "scatter", symbolSize: 11, data: values, itemStyle: { color: PRIMARY } },
       ],
     };
   }
@@ -439,8 +445,8 @@ function buildOption(spec: ChartSpec, activeType: ChartSpec["type"], isDark: boo
         { type: "value", max: 100, axisLabel: { color: "#EF4444", formatter: "{value}%", fontSize: 11 }, splitLine: { show: false } },
       ],
       series: [
-        { name: spec.y, type: "bar", data: pairs.map((p, i) => ({ value: p.v, itemStyle: { color: CHART_PALETTE[i % CHART_PALETTE.length], borderRadius: [5, 5, 0, 0] } })) },
-        { name: "Cumulative %", type: "line", yAxisIndex: 1, smooth: true, data: cumPct, lineStyle: { color: "#EF4444", width: 2.5 }, itemStyle: { color: "#EF4444" } },
+        { name: spec.y, type: "bar", data: pairs.map((p) => p.v), itemStyle: { color: PRIMARY, borderRadius: [4, 4, 0, 0] } },
+        { name: "Cumulative %", type: "line", yAxisIndex: 1, smooth: true, data: cumPct, lineStyle: { color: NEGATIVE_COLOR, width: 2.5 }, itemStyle: { color: NEGATIVE_COLOR } },
       ],
     };
   }
@@ -449,10 +455,14 @@ function buildOption(spec: ChartSpec, activeType: ChartSpec["type"], isDark: boo
     let running = 0;
     const offsets: number[] = [];
     const bars: { value: number; itemStyle: { color: string; borderRadius: number[] } }[] = [];
-    values.forEach((v, i) => {
-      offsets.push(running);
+    values.forEach((v) => {
+      const start = v >= 0 ? running : running + v;
+      offsets.push(start);
       running += v;
-      bars.push({ value: v, itemStyle: { color: CHART_PALETTE[i % CHART_PALETTE.length], borderRadius: [4, 4, 0, 0] } });
+      bars.push({
+        value: Math.abs(v),
+        itemStyle: { color: v >= 0 ? CUMULATIVE_COLOR : NEGATIVE_COLOR, borderRadius: [4, 4, 0, 0] },
+      });
     });
     return {
       backgroundColor: "transparent",
@@ -466,7 +476,7 @@ function buildOption(spec: ChartSpec, activeType: ChartSpec["type"], isDark: boo
         {
           type: "bar",
           stack: "wf",
-          data: [...bars, { value: Number(running.toFixed(2)), itemStyle: { color: "#0F172A", borderRadius: [4, 4, 0, 0] } }],
+          data: [...bars, { value: Number(running.toFixed(2)), itemStyle: { color: TOTAL_COLOR, borderRadius: [4, 4, 0, 0] } }],
         },
       ],
     };
@@ -604,25 +614,23 @@ function buildOption(spec: ChartSpec, activeType: ChartSpec["type"], isDark: boo
         type: isLine ? "line" : "bar",
         smooth: activeType === "line" || isArea,
         step: isStep ? "middle" : false,
-        data: isLine
-          ? values
-          : values.map((v, i) => ({
-              value: v,
-              itemStyle: {
-                color: isHist ? "#6366F1" : CHART_PALETTE[i % CHART_PALETTE.length],
-                borderRadius: [6, 6, 0, 0],
-              },
-            })),
+        data: values,
+        barMaxWidth: 42,
         areaStyle: isArea
           ? {
               color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                { offset: 0, color: "rgba(37, 99, 235, 0.35)" },
-                { offset: 1, color: "rgba(37, 99, 235, 0.03)" },
+                { offset: 0, color: "rgba(37, 99, 235, 0.30)" },
+                { offset: 1, color: "rgba(37, 99, 235, 0.02)" },
               ]),
             }
           : undefined,
-        lineStyle: isLine ? { color: isStep ? "#F59E0B" : "#2563EB", width: 2.5 } : undefined,
-        itemStyle: isLine ? { color: isStep ? "#F59E0B" : "#2563EB" } : undefined,
+        lineStyle: isLine ? { color: isStep ? "#F59E0B" : PRIMARY, width: 2.5 } : undefined,
+        itemStyle: isLine
+          ? { color: isStep ? "#F59E0B" : PRIMARY }
+          : {
+              color: isHist ? HIST_COLOR : PRIMARY,
+              borderRadius: [4, 4, 0, 0],
+            },
       },
     ],
   };
