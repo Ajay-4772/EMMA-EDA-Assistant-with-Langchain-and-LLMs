@@ -19,6 +19,22 @@ export default function DatasetDashboard({ datasetId, datasetName, onBack }: Pro
   const [error, setError] = useState("");
   const [exportOpen, setExportOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
+  const [showKpis, setShowKpis] = useState(true);
+  const [showTakeaways, setShowTakeaways] = useState(true);
+  const [showSummaryTable, setShowSummaryTable] = useState(true);
+
+  const availableTypes = Array.from(new Set((data?.charts || []).map((c) => c.type)));
+  const visibleCharts =
+    selectedTypes.length === 0
+      ? data?.charts || []
+      : (data?.charts || []).filter((c) => selectedTypes.includes(c.type));
+
+  function toggleChartType(type: string) {
+    setSelectedTypes((prev) =>
+      prev.includes(type) ? prev.filter((t) => t !== type) : [...prev, type]
+    );
+  }
 
   useEffect(() => {
     setLoading(true);
@@ -167,19 +183,87 @@ export default function DatasetDashboard({ datasetId, datasetName, onBack }: Pro
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        {data.kpis.map((k) => (
-          <div key={k.label} className="rounded-xl border border-neutral-200 bg-white p-4">
-            <div className="truncate text-[10px] font-medium uppercase tracking-wider text-neutral-500">{k.label}</div>
-            <div className="mt-1 truncate text-xl font-semibold tabular-nums text-black">{k.value}</div>
-            <div className="mt-0.5 truncate text-[11px] text-neutral-500">{k.sub}</div>
-          </div>
-        ))}
+      {/* Interactive Chart & Component Selector */}
+      <section className="flex flex-wrap items-center gap-2 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-2.5 text-xs print:hidden">
+        <span className="mr-1 font-medium text-neutral-600">Components:</span>
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedTypes([]);
+            setShowKpis(true);
+            setShowTakeaways(true);
+            setShowSummaryTable(true);
+          }}
+          className={`press rounded-full border px-3 py-1 text-[11px] font-medium ${
+            selectedTypes.length === 0 && showKpis && showTakeaways && showSummaryTable
+              ? "border-black bg-black text-white"
+              : "border-neutral-300 bg-white text-neutral-700 hover:border-black"
+          }`}
+        >
+          Auto
+        </button>
+        {availableTypes.map((t) => {
+          const active = selectedTypes.includes(t);
+          return (
+            <button
+              key={t}
+              type="button"
+              onClick={() => toggleChartType(t)}
+              className={`press rounded-full border px-3 py-1 text-[11px] font-medium capitalize ${
+                active
+                  ? "border-black bg-black text-white"
+                  : "border-neutral-300 bg-white text-neutral-700 hover:border-black"
+              }`}
+            >
+              {t} chart
+            </button>
+          );
+        })}
+        <span className="mx-1 h-4 w-px bg-neutral-300" />
+        <button
+          type="button"
+          onClick={() => setShowKpis((v) => !v)}
+          className={`press rounded-full border px-2.5 py-1 text-[11px] ${
+            showKpis ? "border-black bg-black text-white" : "border-neutral-300 bg-white text-neutral-600"
+          }`}
+        >
+          KPIs
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowTakeaways((v) => !v)}
+          className={`press rounded-full border px-2.5 py-1 text-[11px] ${
+            showTakeaways ? "border-black bg-black text-white" : "border-neutral-300 bg-white text-neutral-600"
+          }`}
+        >
+          Takeaways
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowSummaryTable((v) => !v)}
+          className={`press rounded-full border px-2.5 py-1 text-[11px] ${
+            showSummaryTable ? "border-black bg-black text-white" : "border-neutral-300 bg-white text-neutral-600"
+          }`}
+        >
+          Summary Table
+        </button>
       </section>
 
+      {/* KPI Cards */}
+      {showKpis && (
+        <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {data.kpis.map((k) => (
+            <div key={k.label} className="rounded-xl border border-neutral-200 bg-white p-4">
+              <div className="truncate text-[10px] font-medium uppercase tracking-wider text-neutral-500">{k.label}</div>
+              <div className="mt-1 truncate text-xl font-semibold tabular-nums text-black">{k.value}</div>
+              <div className="mt-0.5 truncate text-[11px] text-neutral-500">{k.sub}</div>
+            </div>
+          ))}
+        </section>
+      )}
+
       {/* Key Takeaways */}
-      {data.takeaways.length > 0 && (
+      {showTakeaways && data.takeaways.length > 0 && (
         <section className="rounded-xl border border-neutral-200 bg-neutral-50 p-5">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500">Key Takeaways</h3>
           <ul className="mt-2.5 space-y-1.5 text-sm text-neutral-800">
@@ -194,10 +278,10 @@ export default function DatasetDashboard({ datasetId, datasetName, onBack }: Pro
       )}
 
       {/* Charts Grid */}
-      {data.charts.length > 0 && (
+      {visibleCharts.length > 0 && (
         <section className="grid gap-4 lg:grid-cols-2">
-          {data.charts.map((chart, idx) => (
-            <div key={idx} className="rounded-xl border border-neutral-200 bg-white p-4">
+          {visibleCharts.map((chart, idx) => (
+            <div key={`${chart.type}-${idx}`} className="rounded-xl border border-neutral-200 bg-white p-4">
               {chart.subtitle && <div className="mb-1 text-[11px] text-neutral-500">{chart.subtitle}</div>}
               <EChartView spec={chart} />
             </div>
@@ -206,6 +290,7 @@ export default function DatasetDashboard({ datasetId, datasetName, onBack }: Pro
       )}
 
       {/* Column Summary Table */}
+      {showSummaryTable && (
       <section className="overflow-hidden rounded-xl border border-neutral-200 bg-white">
         <div className="border-b border-neutral-200 px-5 py-3">
           <h3 className="text-sm font-semibold text-black">Column Summary</h3>
@@ -239,6 +324,7 @@ export default function DatasetDashboard({ datasetId, datasetName, onBack }: Pro
           </table>
         </div>
       </section>
+      )}
     </div>
   );
 }

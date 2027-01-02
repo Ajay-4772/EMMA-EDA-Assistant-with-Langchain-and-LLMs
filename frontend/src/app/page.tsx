@@ -92,6 +92,12 @@ export default function HomePage() {
   }, [sidebarChatMenuId]);
 
   useEffect(() => {
+    if (!bannerError) return;
+    const timer = setTimeout(() => setBannerError(""), 4000);
+    return () => clearTimeout(timer);
+  }, [bannerError]);
+
+  useEffect(() => {
     if (!showDatasetModal) return;
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") setShowDatasetModal(false);

@@ -20,14 +20,19 @@ export const API_BASE =
     : process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000/api";
 
 async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    credentials: "include",
-    headers: {
-      ...(init.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
-      ...(init.headers || {}),
-    },
-    ...init,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      credentials: "include",
+      headers: {
+        ...(init.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+        ...(init.headers || {}),
+      },
+      ...init,
+    });
+  } catch {
+    throw new Error("Could not reach the server. Please check your connection and try again.");
+  }
 
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
