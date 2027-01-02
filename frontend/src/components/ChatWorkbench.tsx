@@ -10,9 +10,15 @@ import FormattedText from "./FormattedText";
 import ProofCard from "./ProofCard";
 import ThinkingIndicator from "./ThinkingIndicator";
 
+interface DatasetNotice {
+  afterMessageCount: number;
+  dataset: Dataset;
+}
+
 interface Props {
   chatId: string | null;
   dataset: Dataset | null;
+  datasetNotices?: DatasetNotice[];
   messages: ChatMessage[];
   sending: boolean;
   mode: "analyst" | "executive";
@@ -30,6 +36,7 @@ interface Props {
 
 export default function ChatWorkbench({
   dataset,
+  datasetNotices = [],
   messages,
   sending,
   mode,
@@ -104,6 +111,70 @@ export default function ChatWorkbench({
   }
 
   const isEmpty = messages.length === 0 && !pendingText;
+
+  function renderDatasetMetaCard(ds: Dataset, keyPrefix = "meta", label = "Dataset ready") {
+    const colNames = ds.profile?.columns?.map((c) => c.name) ?? [];
+    const shownCols = colNames.slice(0, 6);
+    const extraCols = Math.max(0, colNames.length - shownCols.length);
+    return (
+      <div
+        key={`${keyPrefix}-${ds.id}`}
+        className="animate-fade-up w-full max-w-2xl rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3 text-left text-xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={onInspectDataset}
+            className="inline-flex min-w-0 items-center gap-2 font-medium text-black hover:underline underline-offset-2"
+            title="Open full-screen dataset explorer"
+          >
+            <Database className="h-3.5 w-3.5 shrink-0 text-neutral-500" />
+            <span className="truncate">{ds.name}</span>
+          </button>
+          <div className="flex items-center gap-1.5">
+            <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-medium uppercase text-neutral-600 border border-neutral-200">
+              {ds.file_format || "data"}
+            </span>
+            <span className="text-[11px] text-neutral-500">{label}</span>
+          </div>
+        </div>
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-neutral-600">
+          <span>{ds.row_count.toLocaleString()} rows</span>
+          <span>·</span>
+          <span>{ds.column_count} columns</span>
+          <span>·</span>
+          <span>Health {ds.health_score}/100</span>
+          {ds.profile && (
+            <>
+              <span>·</span>
+              <span>{ds.profile.missing_percent.toFixed(1)}% missing</span>
+              {ds.profile.duplicate_rows > 0 && (
+                <>
+                  <span>·</span>
+                  <span>{ds.profile.duplicate_rows} duplicates</span>
+                </>
+              )}
+            </>
+          )}
+        </div>
+        {shownCols.length > 0 && (
+          <div className="mt-2 flex flex-wrap items-center gap-1">
+            {shownCols.map((col) => (
+              <span
+                key={col}
+                className="rounded-md border border-neutral-200 bg-white px-2 py-0.5 text-[10px] text-neutral-700"
+              >
+                {col}
+              </span>
+            ))}
+            {extraCols > 0 && (
+              <span className="px-1 text-[10px] text-neutral-500">+{extraCols} more</span>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   const composer = (
     <div className={`relative z-30 w-full ${isEmpty ? "mx-auto max-w-2xl" : "bg-white px-6 pb-5 pt-2"}`}>
@@ -256,16 +327,9 @@ export default function ChatWorkbench({
           )}
         </h2>
         {dataset && (
-          <p className="animate-fade-up mt-2 text-center text-sm text-neutral-500" style={{ animationDelay: "60ms" }}>
-            {dataset.row_count.toLocaleString()} rows · Health {dataset.health_score}/100 ·{" "}
-            <button
-              type="button"
-              onClick={onInspectDataset}
-              className="font-medium text-black underline underline-offset-2"
-            >
-              Inspect
-            </button>
-          </p>
+          <div className="animate-fade-up mt-4 flex w-full justify-center" style={{ animationDelay: "60ms" }}>
+            {renderDatasetMetaCard(dataset, "empty", "Click name to inspect")}
+          </div>
         )}
         <div className="animate-fade-up relative z-30 mt-6 w-full" style={{ animationDelay: "90ms" }}>
           {composer}
@@ -317,44 +381,60 @@ export default function ChatWorkbench({
       {dropOverlay}
       <div className="flex-1 overflow-y-auto px-6 pb-8 pt-14">
         <div className="mx-auto flex max-w-4xl flex-col gap-6">
-          {messages.map((m) => (
-            <div key={m.id} className={`animate-fade-up flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-              {m.role === "user" ? (
-                <div className="group flex max-w-[78%] flex-col items-end gap-1">
-                  <div className="user-bubble rounded-2xl bg-black px-4 py-2.5 text-sm leading-relaxed text-white shadow-sm">
-                    <p className="whitespace-pre-wrap">{m.content}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => copyAnswer(m.id, m.content)}
-                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-neutral-400 opacity-70 transition hover:bg-neutral-100 hover:text-black hover:opacity-100"
-                    title="Copy prompt"
-                    aria-label="Copy prompt"
-                  >
-                    {copiedId === m.id ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                    <span>{copiedId === m.id ? "Copied" : "Copy"}</span>
-                  </button>
-                </div>
-              ) : (
-                <div className="group w-full max-w-full space-y-2">
-                  <FormattedText text={m.content} />
-                  {m.chart && <EChartView spec={m.chart} />}
-                  {m.table && m.table.length > 0 && <DataTable rows={m.table} />}
-                  <div className="flex flex-wrap items-center gap-3 pt-0.5">
+          {datasetNotices
+            .filter((n) => n.afterMessageCount === 0)
+            .map((n, idx) => (
+              <div key={`notice-0-${idx}`} className="flex justify-center">
+                {renderDatasetMetaCard(n.dataset, `n-0-${idx}`, "Uploaded")}
+              </div>
+            ))}
+          {messages.map((m, i) => (
+            <div key={m.id} className="flex flex-col gap-6">
+              <div className={`animate-fade-up flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+                {m.role === "user" ? (
+                  <div className="group flex max-w-[78%] flex-col items-end gap-1">
+                    <div className="user-bubble rounded-2xl bg-black px-4 py-2.5 text-sm leading-relaxed text-white shadow-sm">
+                      <p className="whitespace-pre-wrap">{m.content}</p>
+                    </div>
                     <button
                       type="button"
                       onClick={() => copyAnswer(m.id, m.content)}
-                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-neutral-400 transition hover:bg-neutral-100 hover:text-black"
-                      title="Copy response"
-                      aria-label="Copy response"
+                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-neutral-400 opacity-70 transition hover:bg-neutral-100 hover:text-black hover:opacity-100"
+                      title="Copy prompt"
+                      aria-label="Copy prompt"
                     >
-                      {copiedId === m.id ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      {copiedId === m.id ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                       <span>{copiedId === m.id ? "Copied" : "Copy"}</span>
                     </button>
                   </div>
-                  {m.proof && <ProofCard proof={m.proof} />}
-                </div>
-              )}
+                ) : (
+                  <div className="group w-full max-w-full space-y-2">
+                    <FormattedText text={m.content} />
+                    {m.chart && <EChartView spec={m.chart} />}
+                    {m.table && m.table.length > 0 && <DataTable rows={m.table} />}
+                    <div className="flex flex-wrap items-center gap-3 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => copyAnswer(m.id, m.content)}
+                        className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-neutral-400 transition hover:bg-neutral-100 hover:text-black"
+                        title="Copy response"
+                        aria-label="Copy response"
+                      >
+                        {copiedId === m.id ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                        <span>{copiedId === m.id ? "Copied" : "Copy"}</span>
+                      </button>
+                    </div>
+                    {m.proof && <ProofCard proof={m.proof} />}
+                  </div>
+                )}
+              </div>
+              {datasetNotices
+                .filter((n) => n.afterMessageCount === i + 1)
+                .map((n, idx) => (
+                  <div key={`notice-${i + 1}-${idx}`} className="flex justify-center">
+                    {renderDatasetMetaCard(n.dataset, `n-${i + 1}-${idx}`, "Uploaded mid-chat")}
+                  </div>
+                ))}
             </div>
           ))}
 

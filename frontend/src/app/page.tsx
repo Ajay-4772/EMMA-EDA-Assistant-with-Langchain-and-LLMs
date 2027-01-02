@@ -26,6 +26,7 @@ export default function HomePage() {
   const [chats, setChats] = useState<ChatSummary[]>([]);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [datasetNotices, setDatasetNotices] = useState<{ afterMessageCount: number; dataset: Dataset }[]>([]);
   const [mode, setMode] = useState<"analyst" | "executive">("analyst");
   const [tab, setTab] = useState<Tab>("chat");
   const [navOpen, setNavOpen] = useState(false);
@@ -58,6 +59,15 @@ export default function HomePage() {
     if (!user) return;
     loadWorkspaceData();
   }, [user]);
+
+  useEffect(() => {
+    if (!showDatasetModal) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setShowDatasetModal(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showDatasetModal]);
 
   async function loadWorkspaceData() {
     try {
@@ -100,6 +110,11 @@ export default function HomePage() {
       const uploaded = await api.uploadDataset(workspace.id, file);
       setDatasets((prev) => [uploaded, ...prev.filter((d) => d.id !== uploaded.id)]);
       setActiveDataset(uploaded);
+      const countAtUpload = messages.length;
+      setDatasetNotices((prev) => [
+        ...prev.filter((n) => !(n.dataset.id === uploaded.id && n.afterMessageCount === countAtUpload)),
+        { afterMessageCount: countAtUpload, dataset: uploaded },
+      ]);
       setTab("chat");
       setNavOpen(false);
     } catch (err) {
@@ -122,6 +137,7 @@ export default function HomePage() {
       const res = await api.getChat(chatId);
       setActiveChatId(chatId);
       setMessages(res.messages);
+      setDatasetNotices([]);
       if (res.chat.dataset_id) {
         const ds = await api.getDataset(res.chat.dataset_id);
         setActiveDataset(ds);
@@ -136,6 +152,7 @@ export default function HomePage() {
   function startNewChat() {
     setActiveChatId(null);
     setMessages([]);
+    setDatasetNotices([]);
     setTab("chat");
     setNavOpen(false);
   }
@@ -239,6 +256,7 @@ export default function HomePage() {
     setActiveDataset(null);
     setChats([]);
     setMessages([]);
+    setDatasetNotices([]);
     setActiveChatId(null);
     setNavOpen(false);
     setProfileOpen(false);
@@ -638,8 +656,8 @@ export default function HomePage() {
                     key={ds.id}
                     className={`group flex items-center justify-between gap-1 rounded-lg px-2.5 py-2 transition ${
                       activeDataset?.id === ds.id
-                        ? "bg-black text-white"
-                        : "text-neutral-700 hover:bg-neutral-100 hover:text-black"
+                        ? "bg-neutral-100 font-medium text-black"
+                        : "text-neutral-700 hover:bg-neutral-50 hover:text-black"
                     }`}
                   >
                     <button
@@ -648,7 +666,7 @@ export default function HomePage() {
                       className="min-w-0 flex-1 text-left"
                     >
                       <div className="truncate text-sm font-medium">{ds.name}</div>
-                      <div className={`text-[11px] ${activeDataset?.id === ds.id ? "text-neutral-300" : "text-neutral-500"}`}>
+                      <div className="text-[11px] font-normal text-neutral-500">
                         {ds.row_count.toLocaleString()} rows · {ds.health_score}
                       </div>
                     </button>
@@ -734,6 +752,7 @@ export default function HomePage() {
           <ChatWorkbench
             chatId={activeChatId}
             dataset={activeDataset}
+            datasetNotices={datasetNotices}
             messages={messages}
             sending={sending}
             mode={mode}
@@ -788,40 +807,43 @@ export default function HomePage() {
 
       {showDatasetModal && workspace && activeDataset && (
         <div
-          className="animate-fade-in fixed inset-0 z-[90] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm sm:p-6"
-          onClick={() => setShowDatasetModal(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${activeDataset.name} explorer`}
+          className="animate-fade-in fixed inset-0 z-[90] flex h-screen w-screen flex-col bg-white"
         >
-          <div
-            className="relative flex h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-neutral-200 px-5 py-3">
-              <div className="text-sm font-semibold text-black">{activeDataset.name}</div>
-              <button
-                type="button"
-                onClick={() => setShowDatasetModal(false)}
-                className="press rounded-lg p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-black"
-                aria-label="Close dataset modal"
-              >
-                <X className="h-4 w-4" />
-              </button>
+          <div className="flex shrink-0 items-center justify-between gap-4 border-b border-neutral-200 bg-white px-5 py-3">
+            <div className="min-w-0">
+              <div className="truncate text-sm font-semibold text-black">{activeDataset.name}</div>
+              <div className="text-[11px] text-neutral-500">
+                {activeDataset.row_count.toLocaleString()} rows · {activeDataset.column_count} cols ·{" "}
+                {activeDataset.file_format.toUpperCase()} · Health {activeDataset.health_score}/100
+              </div>
             </div>
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              <DataExplorer
-                workspaceId={workspace.id}
-                dataset={activeDataset}
-                connectors={connectors}
-                onDeleted={(id) => {
-                  setDatasets((prev) => prev.filter((d) => d.id !== id));
-                  if (activeDataset?.id === id) setActiveDataset(null);
-                  setShowDatasetModal(false);
-                }}
-                onDatasetCreated={(ds) => {
-                  setDatasets((prev) => [ds, ...prev.filter((d) => d.id !== ds.id)]);
-                  setActiveDataset(ds);
-                }}
-              />
-            </div>
+            <button
+              type="button"
+              onClick={() => setShowDatasetModal(false)}
+              className="press inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 hover:bg-neutral-100 hover:text-black"
+              aria-label="Close dataset view"
+            >
+              <X className="h-3.5 w-3.5" /> Close
+            </button>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <DataExplorer
+              workspaceId={workspace.id}
+              dataset={activeDataset}
+              connectors={connectors}
+              onDeleted={(id) => {
+                setDatasets((prev) => prev.filter((d) => d.id !== id));
+                if (activeDataset?.id === id) setActiveDataset(null);
+                setShowDatasetModal(false);
+              }}
+              onDatasetCreated={(ds) => {
+                setDatasets((prev) => [ds, ...prev.filter((d) => d.id !== ds.id)]);
+                setActiveDataset(ds);
+              }}
+            />
           </div>
         </div>
       )}
