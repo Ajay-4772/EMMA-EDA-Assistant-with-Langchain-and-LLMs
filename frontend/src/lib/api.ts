@@ -117,6 +117,30 @@ export const api = {
       }[];
       correlations: { col_a: string; col_b: string; r: number }[];
     }>(`/datasets/${datasetId}/eda`, { method: "POST" }),
+  getDatasetDashboard: (datasetId: string) =>
+    apiFetch<{
+      dataset_id: string;
+      dataset_name: string;
+      file_format: string;
+      generated_at: string;
+      row_count: number;
+      column_count: number;
+      health_score: number;
+      kpis: { label: string; value: string; sub: string }[];
+      takeaways: string[];
+      charts: (ChartSpec & { subtitle?: string })[];
+      column_summary: {
+        name: string;
+        type: string;
+        distinct_count: number;
+        null_percent: number;
+        min: number | null;
+        max: number | null;
+        mean: number | null;
+      }[];
+    }>(`/datasets/${datasetId}/dashboard`),
+  exportDashboardUrl: (datasetId: string, fmt: "html" | "json" | "csv") =>
+    `${API_BASE}/datasets/${datasetId}/dashboard/export?fmt=${fmt}`,
   qualityCheck: (
     datasetId: string,
     thresholds?: { max_missing_percent?: number; max_duplicate_percent?: number; min_health_score?: number }

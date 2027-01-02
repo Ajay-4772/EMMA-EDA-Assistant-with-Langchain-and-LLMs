@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, Play, ShieldCheck, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, CheckCircle2, LayoutDashboard, Play, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { api } from "@/lib/api";
 import type { ConnectorInfo, Dataset } from "@/types";
 import ConfirmModal from "./ConfirmModal";
+import DatasetDashboard from "./DatasetDashboard";
 import DataTable from "./DataTable";
 
 interface Props {
@@ -40,6 +41,7 @@ export default function DataExplorer({
   const [pgBusy, setPgBusy] = useState(false);
 
   // Instant zero-cost DuckDB EDA report
+  const [showDashboard, setShowDashboard] = useState(false);
   const [edaReport, setEdaReport] = useState<Awaited<ReturnType<typeof api.runEda>> | null>(null);
   const [edaBusy, setEdaBusy] = useState(false);
   const [edaError, setEdaError] = useState("");
@@ -303,6 +305,16 @@ export default function DataExplorer({
   const profile = dataset.profile;
   const gaps = dataset.gaps || [];
 
+  if (showDashboard) {
+    return (
+      <DatasetDashboard
+        datasetId={dataset.id}
+        datasetName={dataset.name}
+        onBack={() => setShowDashboard(false)}
+      />
+    );
+  }
+
   return (
     <div className="w-full flex-1 space-y-5 overflow-y-auto px-8 pb-8 pt-16">
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-neutral-200 bg-white p-5">
@@ -313,6 +325,14 @@ export default function DataExplorer({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setShowDashboard(true)}
+            className="press inline-flex items-center gap-1.5 rounded-lg bg-black px-3.5 py-2 text-xs font-medium text-white hover:bg-neutral-800"
+          >
+            <LayoutDashboard className="h-3.5 w-3.5" />
+            Dashboard
+          </button>
           <button
             type="button"
             disabled={qcBusy}
@@ -326,7 +346,7 @@ export default function DataExplorer({
             type="button"
             disabled={edaBusy}
             onClick={handleRunEda}
-            className="press rounded-lg bg-black px-3.5 py-2 text-xs font-medium text-white hover:bg-neutral-800 disabled:opacity-40"
+            className="press rounded-lg border border-neutral-200 bg-white px-3.5 py-2 text-xs font-medium text-black hover:border-black hover:bg-neutral-100 disabled:opacity-40"
           >
             {edaBusy ? "Running EDA..." : "Run Full EDA"}
           </button>

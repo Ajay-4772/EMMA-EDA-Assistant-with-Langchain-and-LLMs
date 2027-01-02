@@ -4,7 +4,8 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -15,6 +16,7 @@ from app.core.security import get_current_user
 from app.db.connection import get_db
 from app.db.models import Dataset, User, Workspace
 from app.engines.connectors import PostgresReadOnlyConnector, list_connectors_catalog
+from app.engines.dashboard_builder import build_dataset_dashboard, render_dashboard_html
 from app.engines.duckdb_engine import (
     EngineBusyError,
     QuerySafetyError,
@@ -454,6 +456,100 @@ def run_quality_check(
         detail={"status": result["status"], "alert_count": len(alerts)},
     )
     return result
+
+
+@router.get("/datasets/{dataset_id}/dashboard")
+def get_dataset_dashboard(
+    dataset_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Build a deterministic, zero-LLM-token executive dashboard from DuckDB (cached)."""
+    ds = db.query(Dataset).filter(Dataset.id == dataset_id, Dataset.owner_id == current_user.id).first()
+    if not ds:
+        raise HTTPException(status_code=404, detail="Dataset not found.")
+    cache_key = query_cache.make_key("dashboard", ds.id, ds.sha256)
+    cached = query_cache.get(cache_key)
+    if cached is not None:
+        return cached
+    try:
+        obj_key, obj_provider = _dataset_storage_ref(ds)
+        local_path = ensure_local_copy(Path(ds.file_path), obj_key, obj_provider)
+        profile = json.loads(ds.profile_json or "{}")
+        gaps = json.loads(ds.gaps_json or "[]")
+        dashboard = build_dataset_dashboard(
+            local_path,
+            dataset_id=ds.id,
+            dataset_name=ds.name,
+            file_format=ds.file_format,
+            profile=profile,
+            gaps=gaps,
+        )
+    except QueryTimeoutError as exc:
+        raise HTTPException(status_code=504, detail=str(exc)) from exc
+    except EngineBusyError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Could not generate dashboard for this dataset.") from exc
+    query_cache.set(cache_key, dashboard)
+    record_audit(db, action="dataset.dashboard", target_type="dataset", target_id=ds.id, owner_id=current_user.id)
+    return dashboard
+
+
+@router.get("/datasets/{dataset_id}/dashboard/export")
+def export_dataset_dashboard(
+    dataset_id: str,
+    fmt: str = Query("html", pattern="^(html|json|csv)$"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Export dataset dashboard as standalone interactive HTML, structured JSON spec, or BI-ready CSV."""
+    import csv
+    import io
+
+    ds = db.query(Dataset).filter(Dataset.id == dataset_id, Dataset.owner_id == current_user.id).first()
+    if not ds:
+        raise HTTPException(status_code=404, detail="Dataset not found.")
+    safe_name = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in Path(ds.name).stem).strip("_") or "dataset"
+    obj_key, obj_provider = _dataset_storage_ref(ds)
+    local_path = ensure_local_copy(Path(ds.file_path), obj_key, obj_provider)
+
+    if fmt == "csv":
+        res = execute_sandboxed_query(local_path, "SELECT * FROM data", max_rows=50000)
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(res.columns)
+        for row in res.rows:
+            writer.writerow([row.get(c, "") for c in res.columns])
+        record_audit(db, action="dataset.dashboard.export", target_type="dataset", target_id=ds.id, owner_id=current_user.id, detail={"fmt": "csv"})
+        return PlainTextResponse(
+            content=buf.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{safe_name}_bi_export.csv"'},
+        )
+
+    profile = json.loads(ds.profile_json or "{}")
+    gaps = json.loads(ds.gaps_json or "[]")
+    dashboard = build_dataset_dashboard(
+        local_path,
+        dataset_id=ds.id,
+        dataset_name=ds.name,
+        file_format=ds.file_format,
+        profile=profile,
+        gaps=gaps,
+    )
+    record_audit(db, action="dataset.dashboard.export", target_type="dataset", target_id=ds.id, owner_id=current_user.id, detail={"fmt": fmt})
+
+    if fmt == "json":
+        return JSONResponse(
+            content=dashboard,
+            headers={"Content-Disposition": f'attachment; filename="{safe_name}_dashboard.json"'},
+        )
+
+    return HTMLResponse(
+        content=render_dashboard_html(dashboard),
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}_dashboard.html"'},
+    )
 
 
 @router.delete("/datasets/{dataset_id}")
