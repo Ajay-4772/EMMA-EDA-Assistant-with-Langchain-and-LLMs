@@ -146,14 +146,15 @@ def admin_unlock(
         record_audit(db, action="admin.unlock.failed", target_type="admin", target_id=current_user.id, owner_id=current_user.id)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid admin password.")
 
-    token = create_admin_unlock_token(current_user, ttl_seconds=3600)
+    admin_ttl = settings.admin_jwt_ttl_seconds
+    token = create_admin_unlock_token(current_user, ttl_seconds=admin_ttl)
     response.set_cookie(
         key="emma_admin_unlock",
         value=token,
         httponly=True,
         secure=settings.cookie_secure,
         samesite="none" if settings.cookie_secure else "lax",
-        max_age=3600,
+        max_age=admin_ttl,
         path="/",
     )
     record_audit(db, action="admin.unlock.ok", target_type="admin", target_id=current_user.id, owner_id=current_user.id)
