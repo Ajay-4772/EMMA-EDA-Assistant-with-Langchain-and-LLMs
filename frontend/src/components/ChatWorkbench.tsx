@@ -141,10 +141,21 @@ export default function ChatWorkbench({
             <span className="truncate">{ds.name}</span>
           </button>
           <div className="flex items-center gap-1.5">
-            <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-medium uppercase text-neutral-600 border border-neutral-200">
+            <span className="rounded border border-neutral-200 bg-white px-1.5 py-0.5 text-[10px] font-medium uppercase text-neutral-600">
               {ds.file_format || "data"}
             </span>
-            <span className="text-[11px] text-neutral-500">{label}</span>
+            {label && <span className="text-[11px] text-neutral-500">{label}</span>}
+            {keyPrefix === "empty" && (
+              <button
+                type="button"
+                onClick={onDetachDataset}
+                aria-label="Remove dataset from chat"
+                title="Remove dataset"
+                className="ml-0.5 rounded-md p-1 text-neutral-400 transition hover:bg-neutral-200 hover:text-black"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-neutral-600">

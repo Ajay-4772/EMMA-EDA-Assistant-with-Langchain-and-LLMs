@@ -1023,16 +1023,18 @@ export default function HomePage() {
         <div
           role="status"
           aria-live="polite"
-          className="animate-pop-in pointer-events-none fixed bottom-24 left-1/2 z-[105] flex max-w-xs -translate-x-1/2 items-center gap-2.5 rounded-full border border-neutral-200 bg-white px-4 py-2 text-xs font-medium text-black shadow-lg"
+          className="pointer-events-none fixed inset-x-0 top-4 z-[105] flex justify-center px-4"
         >
-          <span className="flex shrink-0 items-center gap-1">
-            <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "0ms" }} />
-            <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "180ms" }} />
-            <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "360ms" }} />
-          </span>
-          <span className="truncate">
-            Uploading{uploadingName ? ` ${uploadingName}` : "..."}
-          </span>
+          <div className="animate-pop-in flex max-w-sm items-center gap-2.5 rounded-full border border-neutral-200 bg-white px-4 py-2 text-xs font-medium text-black shadow-lg">
+            <span className="flex shrink-0 items-center gap-1">
+              <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "0ms" }} />
+              <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "180ms" }} />
+              <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "360ms" }} />
+            </span>
+            <span className="truncate">
+              Uploading{uploadingName ? ` ${uploadingName}` : "..."}
+            </span>
+          </div>
         </div>
       )}
 
