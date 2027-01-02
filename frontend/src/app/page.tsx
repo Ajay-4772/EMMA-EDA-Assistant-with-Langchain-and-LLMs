@@ -53,6 +53,7 @@ export default function HomePage() {
   const [bannerError, setBannerError] = useState("");
   const fileRef = useRef<HTMLInputElement | null>(null);
   const sessionRestoredRef = useRef(false);
+  const chatCacheRef = useRef<Map<string, ChatMessage[]>>(new Map());
 
   useEffect(() => {
     api
@@ -267,18 +268,28 @@ export default function HomePage() {
 
   async function selectChat(chatId: string) {
     setBannerError("");
+    // Switch tabs and close drawer IMMEDIATELY (0ms perceived latency)
+    setActiveChatId(chatId);
+    setDatasetNotices([]);
+    setNavOpen(false);
+    navigateTab("chat");
+
+    const cached = chatCacheRef.current.get(chatId);
+    if (cached) setMessages(cached);
+
     try {
       const res = await api.getChat(chatId);
-      setActiveChatId(chatId);
+      chatCacheRef.current.set(chatId, res.messages);
       setMessages(res.messages);
-      setDatasetNotices([]);
       if (res.chat.dataset_id) {
-        const ds = await api.getDataset(res.chat.dataset_id);
-        setActiveDataset(ds);
+        const localMatch = datasets.find((d) => d.id === res.chat.dataset_id);
+        if (localMatch) setActiveDataset(localMatch);
+        // Hydrate full dataset profile in the background without blocking chat render
+        api
+          .getDataset(res.chat.dataset_id)
+          .then((ds) => setActiveDataset(ds))
+          .catch(() => {});
       }
-      setTab("chat");
-      navigateTab("chat");
-      setNavOpen(false);
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : "Failed to load chat.");
     }
