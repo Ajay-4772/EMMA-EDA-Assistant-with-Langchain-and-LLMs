@@ -59,7 +59,7 @@ export default function AdminDashboardPage() {
       if (isAuthFailure) {
         const hadSession =
           typeof window !== "undefined" && sessionStorage.getItem("emma_admin_had_session") === "1";
-        if (hadSession || lower.includes("invalid or expired") || lower.includes("unlock required")) {
+        if (hadSession) {
           setSessionNotice("Session timed out. Please sign in again.");
           if (typeof window !== "undefined") {
             sessionStorage.removeItem("emma_admin_had_session");
