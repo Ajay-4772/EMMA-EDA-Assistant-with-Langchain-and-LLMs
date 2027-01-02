@@ -102,7 +102,7 @@ export default function ChatWorkbench({
 
   const composer = (
     <div className={`relative z-30 w-full ${isEmpty ? "mx-auto max-w-2xl" : "bg-white px-6 pb-5 pt-2"}`}>
-      <div className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl border border-neutral-200 bg-white p-2 shadow-[0_6px_28px_rgba(0,0,0,0.06)] transition duration-200 focus-within:border-black focus-within:ring-4 focus-within:ring-black/5">
+      <div className="mx-auto flex max-w-4xl items-end gap-2 rounded-2xl border border-neutral-200 bg-white p-2 shadow-[0_6px_28px_rgba(0,0,0,0.06)] transition duration-200 focus-within:border-black focus-within:ring-4 focus-within:ring-black/5">
         <div ref={menuRef} className="relative z-40 shrink-0">
           <button
             type="button"
@@ -312,7 +312,7 @@ export default function ChatWorkbench({
     >
       {dropOverlay}
       <div className="flex-1 overflow-y-auto px-6 pb-8 pt-14">
-        <div className="mx-auto flex max-w-3xl flex-col gap-6">
+        <div className="mx-auto flex max-w-4xl flex-col gap-6">
           {messages.map((m) => (
             <div key={m.id} className={`animate-fade-up flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
               {m.role === "user" ? (

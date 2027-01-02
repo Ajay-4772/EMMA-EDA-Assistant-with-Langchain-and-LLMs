@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import * as echarts from "echarts";
+import { Maximize2, Minimize2 } from "lucide-react";
 import type { ChartSpec } from "@/types";
 
 export default function EChartView({ spec }: { spec: ChartSpec }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [isDark, setIsDark] = useState(true);
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     const sync = () => setIsDark(document.documentElement.classList.contains("dark"));
@@ -52,7 +54,7 @@ export default function EChartView({ spec }: { spec: ChartSpec }) {
         backgroundColor: "transparent",
         title: { text: spec.title, left: "center", textStyle: { fontSize: 14, fontWeight: 600, color: fg } },
         tooltip: { trigger: "item", backgroundColor: tooltipBg, borderColor: tooltipBorder, textStyle: { color: fg } },
-        grid: { left: 56, right: 24, top: 48, bottom: 48 },
+        grid: { left: 64, right: 32, top: 56, bottom: 56, containLabel: true },
         xAxis: { type: "value", name: spec.x, axisLabel: { color: muted }, nameTextStyle: { color: muted }, splitLine: { lineStyle: { color: split } } },
         yAxis: { type: "value", name: spec.y, axisLabel: { color: muted }, nameTextStyle: { color: muted }, splitLine: { lineStyle: { color: split } } },
         series: [
@@ -69,7 +71,7 @@ export default function EChartView({ spec }: { spec: ChartSpec }) {
         backgroundColor: "transparent",
         title: { text: spec.title, left: "center", textStyle: { fontSize: 14, fontWeight: 600, color: fg } },
         tooltip: { trigger: "axis", backgroundColor: tooltipBg, borderColor: tooltipBorder, textStyle: { color: fg } },
-        grid: { left: 56, right: 24, top: 48, bottom: 56 },
+        grid: { left: 64, right: 32, top: 56, bottom: 64, containLabel: true },
         xAxis: {
           type: "category",
           data: categories,
@@ -104,8 +106,24 @@ export default function EChartView({ spec }: { spec: ChartSpec }) {
   }, [spec, isDark]);
 
   return (
-    <div className="mt-3 rounded-xl border border-neutral-200 bg-white p-3">
-      <div ref={containerRef} className="h-[340px] w-full" />
+    <div
+      className={
+        expanded
+          ? "animate-fade-in fixed inset-4 z-50 flex flex-col rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xl"
+          : "relative mt-4 rounded-2xl border border-neutral-200 bg-white p-4"
+      }
+    >
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        className="press absolute right-3 top-3 z-10 inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2 py-1 text-[11px] font-medium text-neutral-700 hover:bg-neutral-100 hover:text-black"
+        aria-label={expanded ? "Exit fullscreen chart" : "Expand chart"}
+        title={expanded ? "Minimize" : "Expand chart"}
+      >
+        {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+        <span>{expanded ? "Close" : "Expand"}</span>
+      </button>
+      <div ref={containerRef} className={expanded ? "min-h-0 w-full flex-1" : "h-[400px] w-full sm:h-[440px]"} />
     </div>
   );
 }
