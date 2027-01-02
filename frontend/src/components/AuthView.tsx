@@ -1,10 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { Check, Eye, EyeOff } from "lucide-react";
 import { api } from "@/lib/api";
 import EmmaLogo from "@/components/EmmaLogo";
-import { consumeGoogleRedirectIdToken, isFirebaseConfigured, signInWithGoogleIdToken } from "@/lib/firebase";
+import {
+  consumeGoogleRedirectIdToken,
+  hasPendingGoogleRedirect,
+  isFirebaseConfigured,
+  signInWithGoogleIdToken,
+  type GoogleAuthMode,
+} from "@/lib/firebase";
 import type { User } from "@/types";
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -32,6 +38,7 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
   const [isError, setIsError] = useState(false);
   const [shakeKey, setShakeKey] = useState(0);
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
+  const [pendingGoogleMode, setPendingGoogleMode] = useState<GoogleAuthMode | null>(null);
 
   const emailInvalid = email.length > 0 && !EMAIL_RE.test(email.trim());
   const pwTooShort = mode === "signup" && password.length > 0 && password.length < 8;
@@ -85,20 +92,35 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
     }
   }
 
+  useLayoutEffect(() => {
+    const pending = hasPendingGoogleRedirect();
+    if (pending) {
+      setPendingGoogleMode(pending);
+      setMode(pending);
+      setStatus("loading");
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     consumeGoogleRedirectIdToken()
       .then(async (result) => {
-        if (!active || !result) return;
+        if (!active) return;
+        if (!result) {
+          setPendingGoogleMode(null);
+          return;
+        }
+        setPendingGoogleMode(result.mode);
         setMode(result.mode);
         setStatus("loading");
         const user = await api.firebaseLogin(result.idToken, result.mode, result.displayName);
         if (!active) return;
         setStatus("success");
-        setTimeout(() => onAuthenticated(user), 450);
+        setTimeout(() => onAuthenticated(user), 400);
       })
       .catch((err) => {
         if (!active) return;
+        setPendingGoogleMode(null);
         setStatus("idle");
         triggerError(err instanceof Error ? err.message : "Google sign-in failed.");
       });
@@ -151,6 +173,38 @@ export default function AuthView({ onAuthenticated }: { onAuthenticated: (user: 
         : mode === "login"
           ? "Login"
           : "Sign up";
+
+  if (pendingGoogleMode) {
+    const label =
+      status === "success"
+        ? pendingGoogleMode === "signup"
+          ? "Account created"
+          : "Signed in"
+        : pendingGoogleMode === "signup"
+          ? "Creating your account..."
+          : "Signing you in...";
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-white px-4 py-6">
+        <div className="animate-fade-in flex flex-col items-center gap-4 text-center">
+          <EmmaLogo size={40} />
+          <div className="flex items-center gap-1.5">
+            {status === "success" ? (
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-black text-white">
+                <Check className="h-3 w-3" />
+              </span>
+            ) : (
+              <>
+                <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "0ms" }} />
+                <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "160ms" }} />
+                <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "320ms" }} />
+              </>
+            )}
+          </div>
+          <p className="text-sm font-medium text-black">{label}</p>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-white px-4 py-6">

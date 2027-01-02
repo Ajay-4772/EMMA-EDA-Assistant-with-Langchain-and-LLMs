@@ -148,6 +148,10 @@ export async function signInWithGoogleIdToken(mode: GoogleAuthMode): Promise<Goo
   }
 }
 
+export function hasPendingGoogleRedirect(): GoogleAuthMode | null {
+  return peekPendingMode();
+}
+
 export function consumeGoogleRedirectIdToken(): Promise<GoogleAuthResult | null> {
   // Singleton guard prevents React StrictMode double-mounts from consuming the redirect twice.
   if (redirectPromise) return redirectPromise;
