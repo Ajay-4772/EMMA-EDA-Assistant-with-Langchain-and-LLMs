@@ -494,7 +494,7 @@ charts.forEach((c, idx) => {{
     opt.grid = {{ left: 48, right: 16, top: 18, bottom: 48 }};
     opt.xAxis = {{ type: 'category', data: rows.map(r => String(r[c.x] ?? '')), axisLabel: {{ rotate: rows.length > 5 ? 24 : 0 }} }};
     opt.yAxis = {{ type: 'value' }};
-    opt.series = [{{ type: c.type === 'line' ? 'line' : 'bar', smooth: true, barMaxWidth: 42, itemStyle: {{ color: c.type === 'histogram' ? '#4F46E5' : '#2563EB', borderRadius: c.type === 'line' ? 0 : [4, 4, 0, 0] }}, lineStyle: c.type === 'line' ? {{ color: '#2563EB', width: 2.5 }} : undefined, data: rows.map(r => Number(r[c.y] ?? 0)) }}];
+    opt.series = [{{ type: c.type === 'line' ? 'line' : 'bar', smooth: true, barMaxWidth: 42, itemStyle: {{ color: c.type === 'histogram' ? '#262626' : '#111111', borderRadius: c.type === 'line' ? 0 : [4, 4, 0, 0] }}, lineStyle: c.type === 'line' ? {{ color: '#111111', width: 2.5 }} : undefined, data: rows.map(r => Number(r[c.y] ?? 0)) }}];
   }}
   chart.setOption(opt);
   window.addEventListener('resize', () => chart.resize());

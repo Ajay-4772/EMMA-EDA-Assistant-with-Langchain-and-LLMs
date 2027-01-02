@@ -350,7 +350,7 @@ def export_decision_memo(
       }} else if (spec.type === 'scatter' || spec.type === 'bubble') {{
         opt.xAxis = {{ type: 'value', name: spec.x }};
         opt.yAxis = {{ type: 'value', name: spec.y }};
-        opt.series = [{{ type: 'scatter', symbolSize: 10, itemStyle: {{ color: '#2563EB', opacity: 0.78 }}, data: rows.map(r => [Number(r[spec.x]) || 0, Number(r[spec.y]) || 0]) }}];
+        opt.series = [{{ type: 'scatter', symbolSize: 10, itemStyle: {{ color: '#111111', opacity: 0.72 }}, data: rows.map(r => [Number(r[spec.x]) || 0, Number(r[spec.y]) || 0]) }}];
       }} else if (spec.type === 'funnel') {{
         opt.series = [{{ type: 'funnel', left: '10%', width: '80%', sort: 'descending', data: rows.map((r, i) => ({{ name: cats[i], value: vals[i], itemStyle: {{ color: palette[i % palette.length] }} }})) }}];
       }} else if (spec.type === 'treemap') {{
@@ -359,12 +359,12 @@ def export_decision_memo(
         opt.grid = {{ left: 52, right: 20, top: 20, bottom: 52, containLabel: true }};
         opt.xAxis = {{ type: 'category', data: cats, axisLabel: {{ rotate: cats.length > 6 ? 24 : 0 }} }};
         opt.yAxis = {{ type: 'value' }};
-        opt.series = [{{ type: 'line', smooth: true, data: vals, lineStyle: {{ color: '#2563EB', width: 2.5 }}, areaStyle: spec.type === 'area' ? {{ opacity: 0.25 }} : undefined }}];
+        opt.series = [{{ type: 'line', smooth: true, data: vals, lineStyle: {{ color: '#111111', width: 2.5 }}, itemStyle: {{ color: '#111111' }}, areaStyle: spec.type === 'area' ? {{ color: 'rgba(17,17,17,0.14)' }} : undefined }}];
       }} else {{
         opt.grid = {{ left: 52, right: 20, top: 20, bottom: 58, containLabel: true }};
         opt.xAxis = {{ type: 'category', data: cats, axisLabel: {{ rotate: cats.length > 6 ? 24 : 0 }} }};
         opt.yAxis = {{ type: 'value' }};
-        opt.series = [{{ type: 'bar', barMaxWidth: 42, data: vals, itemStyle: {{ color: spec.type === 'histogram' ? '#4F46E5' : '#2563EB', borderRadius: [4, 4, 0, 0] }} }}];
+        opt.series = [{{ type: 'bar', barMaxWidth: 42, data: vals, itemStyle: {{ color: spec.type === 'histogram' ? '#262626' : '#111111', borderRadius: [4, 4, 0, 0] }} }}];
       }}
       chart.setOption(opt);
       window.addEventListener('resize', () => chart.resize());

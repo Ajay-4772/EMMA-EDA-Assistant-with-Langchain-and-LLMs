@@ -39,8 +39,8 @@ function buildOption(spec: ChartSpec, activeType: ChartSpec["type"], isDark: boo
     itemStyle: { color: CHART_PALETTE[i % CHART_PALETTE.length] },
   }));
 
-  const PRIMARY = "#2563EB";
-  const HIST_COLOR = "#4F46E5";
+  const PRIMARY = isDark ? "#f5f5f5" : "#111111";
+  const HIST_COLOR = isDark ? "#d4d4d4" : "#262626";
   const CUMULATIVE_COLOR = "#059669";
   const NEGATIVE_COLOR = "#EF4444";
   const TOTAL_COLOR = isDark ? "#E5E7EB" : "#0F172A";
@@ -365,7 +365,7 @@ function buildOption(spec: ChartSpec, activeType: ChartSpec["type"], isDark: boo
           type: "gauge",
           center: ["50%", "60%"],
           radius: "78%",
-          progress: { show: true, width: 16, itemStyle: { color: "#2563EB" } },
+          progress: { show: true, width: 16, itemStyle: { color: PRIMARY } },
           axisLine: { lineStyle: { width: 16, color: [[1, split]] } },
           axisTick: { show: false },
           splitLine: { length: 10, lineStyle: { color: muted } },
@@ -528,7 +528,7 @@ function buildOption(spec: ChartSpec, activeType: ChartSpec["type"], isDark: boo
         {
           type: "boxplot",
           data: [box],
-          itemStyle: { color: "rgba(37, 99, 235, 0.2)", borderColor: "#2563EB", borderWidth: 2 },
+          itemStyle: { color: isDark ? "rgba(245, 245, 245, 0.14)" : "rgba(17, 17, 17, 0.10)", borderColor: PRIMARY, borderWidth: 2 },
         },
       ],
     };
@@ -565,7 +565,7 @@ function buildOption(spec: ChartSpec, activeType: ChartSpec["type"], isDark: boo
           type: "scatter",
           data: pts,
           symbolSize: (val: number[]) => (activeType === "bubble" ? Math.max(8, Math.min(42, (Math.abs(val[1]) / maxY) * 40)) : 10),
-          itemStyle: { color: activeType === "bubble" ? "#8B5CF6" : "#2563EB", opacity: 0.72 },
+          itemStyle: { color: PRIMARY, opacity: 0.72 },
         },
       ],
     };
@@ -619,14 +619,14 @@ function buildOption(spec: ChartSpec, activeType: ChartSpec["type"], isDark: boo
         areaStyle: isArea
           ? {
               color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                { offset: 0, color: "rgba(37, 99, 235, 0.30)" },
-                { offset: 1, color: "rgba(37, 99, 235, 0.02)" },
+                { offset: 0, color: isDark ? "rgba(245, 245, 245, 0.26)" : "rgba(17, 17, 17, 0.20)" },
+                { offset: 1, color: isDark ? "rgba(245, 245, 245, 0.02)" : "rgba(17, 17, 17, 0.02)" },
               ]),
             }
           : undefined,
-        lineStyle: isLine ? { color: isStep ? "#F59E0B" : PRIMARY, width: 2.5 } : undefined,
+        lineStyle: isLine ? { color: PRIMARY, width: 2.5 } : undefined,
         itemStyle: isLine
-          ? { color: isStep ? "#F59E0B" : PRIMARY }
+          ? { color: PRIMARY }
           : {
               color: isHist ? HIST_COLOR : PRIMARY,
               borderRadius: [4, 4, 0, 0],
