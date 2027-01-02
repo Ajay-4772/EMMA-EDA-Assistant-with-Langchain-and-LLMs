@@ -287,9 +287,9 @@ def test_telemetry_security_headers_and_multiformat_exports():
     assert h.headers["x-content-type-options"] == "nosniff"
     assert h.headers["x-frame-options"] == "DENY"
 
+    # /api/metrics must reject unauthenticated callers
     m = client.get("/api/metrics")
-    assert m.status_code == 200
-    assert m.json()["requests_total"] >= 1
+    assert m.status_code == 401
 
     client.post("/api/auth/signup", json={"name": "ExpU", "email": "expu@example.com", "password": "Password123!"})
     ws_id = client.get("/api/workspaces").json()["workspaces"][0]["id"]
@@ -319,8 +319,8 @@ def test_request_id_cache_and_firebase_failsafe():
     client = TestClient(app)
     r = client.get("/health")
     assert "x-request-id" in r.headers
-    metrics = client.get("/api/metrics").json()
-    assert "query_cache" in metrics
+    assert client.get("/api/metrics").status_code == 401
+    assert cache.stats()["entries"] == 2
 
     # Firebase endpoint fails safe with 503 when FIREBASE_PROJECT_ID is unset
     fb = client.post("/api/auth/firebase", json={"id_token": "fake"})

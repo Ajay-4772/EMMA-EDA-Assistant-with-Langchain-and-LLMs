@@ -123,7 +123,7 @@ async def webhook_ingest(
     if not _stream_rate_limiter.allow(stream.id):
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Stream ingest rate limit exceeded.")
     if len(json.dumps(payload, default=str).encode("utf-8")) > MAX_STREAM_PAYLOAD_BYTES:
-        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="Event payload exceeds 64 KB limit.")
+        raise HTTPException(status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail="Event payload exceeds 64 KB limit.")
 
     event = ingest_event(stream.id, payload)
     stream.event_count += 1

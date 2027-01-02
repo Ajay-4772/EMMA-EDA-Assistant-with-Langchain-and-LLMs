@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.core.cache import query_cache
+from app.core.security import require_admin
 from app.core.telemetry import auth_rate_limiter, telemetry
 from app.db.connection import get_db, init_db
 from app.routes import admin, auth, chat, datasets, streams, workspaces
@@ -132,7 +133,7 @@ def ready(db: Session = Depends(get_db)):
 
 
 @app.get("/api/metrics")
-def metrics() -> dict:
+def metrics(_admin=Depends(require_admin)) -> dict:
     data = telemetry.snapshot()
     data["query_cache"] = query_cache.stats()
     data["firebase_auth_configured"] = bool(settings.firebase_project_id)
