@@ -6,7 +6,6 @@ import AuthView from "@/components/AuthView";
 import ChatWorkbench from "@/components/ChatWorkbench";
 import ContextModal from "@/components/ContextModal";
 import DataExplorer from "@/components/DataExplorer";
-import EmmaLogo from "@/components/EmmaLogo";
 import StreamMonitor from "@/components/StreamMonitor";
 import { api } from "@/lib/api";
 import type { ChatMessage, ChatSummary, ConnectorInfo, Dataset, StreamSource, User, Workspace } from "@/types";
@@ -206,23 +205,19 @@ export default function HomePage() {
         onChange={handleUpload}
       />
 
-      {/* Minimal floating top-left menu toggle + EMMA logo/wordmark (zero wasted header height) */}
-      <div className="fixed left-3 top-3 z-50 flex items-center gap-2 rounded-xl border border-neutral-200 bg-white/95 px-1.5 py-1 shadow-sm backdrop-blur-md">
-        <button
-          type="button"
-          onClick={() => {
-            setNavOpen((v) => !v);
-            setProfileOpen(false);
-          }}
-          className="press grid h-8 w-8 place-items-center rounded-lg text-black hover:bg-neutral-100"
-          aria-label={navOpen ? "Close menu" : "Open menu"}
-          aria-expanded={navOpen}
-        >
-          {navOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-        </button>
-        <EmmaLogo size={22} />
-        <span className="pr-1.5 text-sm font-semibold tracking-tight text-black">EMMA</span>
-      </div>
+      {/* Minimal floating top-left menu toggle button */}
+      <button
+        type="button"
+        onClick={() => {
+          setNavOpen((v) => !v);
+          setProfileOpen(false);
+        }}
+        className="press fixed left-3 top-3 z-50 grid h-9 w-9 place-items-center rounded-xl border border-neutral-200 bg-white/95 text-black shadow-sm backdrop-blur-md hover:bg-neutral-100"
+        aria-label={navOpen ? "Close menu" : "Open menu"}
+        aria-expanded={navOpen}
+      >
+        {navOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+      </button>
 
       {/* Bright white frosted backdrop when drawer is open */}
       {navOpen && (
