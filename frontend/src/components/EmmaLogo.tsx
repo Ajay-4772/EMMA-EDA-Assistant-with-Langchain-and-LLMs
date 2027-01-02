@@ -10,7 +10,7 @@ export default function EmmaLogo({ size = 32, className = "" }: Props) {
       alt="EMMA"
       width={size}
       height={size}
-      className={`shrink-0 select-none ${className}`}
+      className={`shrink-0 select-none dark:invert ${className}`}
       draggable={false}
     />
   );

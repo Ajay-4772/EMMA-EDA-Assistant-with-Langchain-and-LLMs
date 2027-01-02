@@ -7,6 +7,7 @@ import ChatWorkbench from "@/components/ChatWorkbench";
 import ContextModal from "@/components/ContextModal";
 import DataExplorer from "@/components/DataExplorer";
 import StreamMonitor from "@/components/StreamMonitor";
+import ThemeToggle from "@/components/ThemeToggle";
 import { api } from "@/lib/api";
 import type { ChatMessage, ChatSummary, ConnectorInfo, Dataset, StreamSource, User, Workspace } from "@/types";
 
@@ -352,6 +353,7 @@ export default function HomePage() {
                   </div>
                 )}
               </div>
+              <ThemeToggle variant="row" />
               {activeChatId && messages.length > 0 && (
                 <a
                   href={api.exportChatUrl(activeChatId)}

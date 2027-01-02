@@ -302,7 +302,7 @@ export default function ChatWorkbench({
           {messages.map((m) => (
             <div key={m.id} className={`animate-fade-up flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
               {m.role === "user" ? (
-                <div className="max-w-[78%] rounded-2xl bg-black px-4 py-2.5 text-sm leading-relaxed text-white shadow-sm">
+                <div className="user-bubble max-w-[78%] rounded-2xl bg-black px-4 py-2.5 text-sm leading-relaxed text-white shadow-sm">
                   <p className="whitespace-pre-wrap">{m.content}</p>
                 </div>
               ) : (
