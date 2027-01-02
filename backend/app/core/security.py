@@ -182,6 +182,34 @@ def create_admin_unlock_token(user: User, ttl_seconds: int = 3600) -> str:
     return f"{signing_input}.{_b64(signature)}"
 
 
+def create_share_token(chat_id: str, owner_id: str, ttl_seconds: int = 604800) -> str:
+    """Create a 7-day read-only HMAC-signed share token for a single chat report."""
+    header = {"alg": "HS256", "typ": "JWT"}
+    payload = {
+        "chat_id": chat_id,
+        "owner_id": owner_id,
+        "scope": "share_report",
+        "exp": int(time.time()) + ttl_seconds,
+    }
+    signing_input = f"{_b64_json(header)}.{_b64_json(payload)}"
+    signature = hmac.new(
+        settings.jwt_secret.encode("utf-8"),
+        signing_input.encode("ascii"),
+        hashlib.sha256,
+    ).digest()
+    return f"{signing_input}.{_b64(signature)}"
+
+
+def decode_share_token(token: str) -> dict[str, Any]:
+    payload = decode_access_token(token)
+    if payload.get("scope") != "share_report" or not payload.get("chat_id") or not payload.get("owner_id"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired share link.",
+        )
+    return payload
+
+
 def _b64_json(value: dict[str, Any]) -> str:
     return _b64(json.dumps(value, separators=(",", ":")).encode("utf-8"))
 

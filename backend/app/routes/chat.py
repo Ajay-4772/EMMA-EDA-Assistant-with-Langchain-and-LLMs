@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit
-from app.core.security import get_current_user
+from app.core.security import create_share_token, decode_share_token, get_current_user
 from app.db.connection import get_db
 from app.db.models import Chat, Dataset, Message, User, Workspace, utcnow
 from app.engines.duckdb_engine import QuerySafetyError
@@ -374,6 +374,54 @@ def rename_chat(
     db.commit()
     db.refresh(chat)
     return serialize_chat(chat)
+
+
+@router.post("/chats/{chat_id}/share")
+def create_chat_share_link(
+    chat_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    chat = db.query(Chat).filter(Chat.id == chat_id, Chat.owner_id == current_user.id).first()
+    if not chat:
+        raise HTTPException(status_code=404, detail="Chat not found.")
+    ttl_seconds = 604800  # 7 days
+    token = create_share_token(chat.id, current_user.id, ttl_seconds=ttl_seconds)
+    record_audit(db, action="chat.share", target_type="chat", target_id=chat.id, owner_id=current_user.id)
+    return {"token": token, "expires_in_seconds": ttl_seconds}
+
+
+@router.get("/shared/{token}")
+def get_shared_report(token: str, db: Session = Depends(get_db)) -> dict:
+    """Public read-only report view. Strips internal proof SQL, hashes, and tenant IDs."""
+    payload = decode_share_token(token)
+    chat_id = str(payload["chat_id"])
+    owner_id = str(payload["owner_id"])
+    chat = db.query(Chat).filter(Chat.id == chat_id, Chat.owner_id == owner_id).first()
+    if not chat:
+        raise HTTPException(status_code=404, detail="Shared report not found or deleted.")
+    msgs = (
+        db.query(Message)
+        .filter(Message.chat_id == chat.id, Message.owner_id == owner_id)
+        .order_by(Message.created_at.asc())
+        .all()
+    )
+    return {
+        "title": chat.title,
+        "created_at": chat.created_at.isoformat(),
+        "updated_at": chat.updated_at.isoformat(),
+        "messages": [
+            {
+                "id": m.id,
+                "role": m.role,
+                "content": m.content,
+                "chart": json.loads(m.chart_json) if m.chart_json else None,
+                "table": json.loads(m.table_json) if m.table_json else None,
+                "created_at": m.created_at.isoformat(),
+            }
+            for m in msgs
+        ],
+    }
 
 
 @router.delete("/chats/{chat_id}")

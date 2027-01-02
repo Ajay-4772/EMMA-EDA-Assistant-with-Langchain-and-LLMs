@@ -1,4 +1,5 @@
 import type {
+  ChartSpec,
   ChatMessage,
   ChatSummary,
   ConnectorInfo,
@@ -173,6 +174,24 @@ export const api = {
       body: JSON.stringify({ title }),
     }),
   deleteChat: (chatId: string) => apiFetch<{ ok: boolean }>(`/chats/${chatId}`, { method: "DELETE" }),
+  createShareLink: (chatId: string) =>
+    apiFetch<{ token: string; expires_in_seconds: number }>(`/chats/${chatId}/share`, {
+      method: "POST",
+    }),
+  getSharedReport: (token: string) =>
+    apiFetch<{
+      title: string;
+      created_at: string;
+      updated_at: string;
+      messages: {
+        id: string;
+        role: "user" | "assistant";
+        content: string;
+        chart: ChartSpec | null;
+        table: Record<string, unknown>[] | null;
+        created_at: string;
+      }[];
+    }>(`/shared/${encodeURIComponent(token)}`),
   exportChatUrl: (chatId: string, fmt: "md" | "json" | "html" = "md") =>
     `${API_BASE}/chats/${chatId}/export?fmt=${fmt}`,
 

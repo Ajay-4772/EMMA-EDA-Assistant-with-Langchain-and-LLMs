@@ -258,15 +258,16 @@ export default function HomePage() {
   }
 
   async function handleShareChat() {
-    const title = chats.find((c) => c.id === activeChatId)?.title || "EMMA Analysis";
-    const lines = [
-      `# ${title}`,
-      "",
-      ...messages.map((m) => (m.role === "user" ? `**Q:** ${m.content}` : `**EMMA:** ${m.content}`)),
-    ];
-    await navigator.clipboard.writeText(lines.join("\n\n"));
-    setShareCopied(true);
-    setTimeout(() => setShareCopied(false), 1800);
+    if (!activeChatId) return;
+    try {
+      const { token } = await api.createShareLink(activeChatId);
+      const url = `${window.location.origin}/share?token=${encodeURIComponent(token)}`;
+      await navigator.clipboard.writeText(url);
+      setShareCopied(true);
+      setTimeout(() => setShareCopied(false), 2000);
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : "Could not create share link.");
+    }
   }
 
   async function handleInvestigateAnomaly(prompt: string) {
@@ -363,7 +364,7 @@ export default function HomePage() {
                 className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-neutral-800 hover:bg-neutral-100"
               >
                 {shareCopied ? <Check className="h-3.5 w-3.5" /> : <Share2 className="h-3.5 w-3.5" />}
-                <span>{shareCopied ? "Summary copied!" : "Share summary"}</span>
+                <span>{shareCopied ? "Share link copied!" : "Share read-only link"}</span>
               </button>
               <button
                 type="button"
@@ -841,13 +842,20 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={async () => {
-                  await navigator.clipboard.writeText(`${targetChat.title}\n${window.location.href}`);
-                  setSidebarChatMenuId(null);
-                  setSidebarChatMenuPos(null);
+                  try {
+                    const { token } = await api.createShareLink(targetChat.id);
+                    const url = `${window.location.origin}/share?token=${encodeURIComponent(token)}`;
+                    await navigator.clipboard.writeText(url);
+                  } catch (err) {
+                    setBannerError(err instanceof Error ? err.message : "Could not create share link.");
+                  } finally {
+                    setSidebarChatMenuId(null);
+                    setSidebarChatMenuPos(null);
+                  }
                 }}
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-neutral-800 hover:bg-neutral-100"
               >
-                <Share2 className="h-3.5 w-3.5" /> Share
+                <Share2 className="h-3.5 w-3.5" /> Share link
               </button>
               <a
                 href={api.exportChatUrl(targetChat.id, "md")}
