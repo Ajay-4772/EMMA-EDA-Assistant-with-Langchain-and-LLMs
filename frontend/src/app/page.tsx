@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Building2, Check, ChevronDown, Copy, Download, LogOut, Menu, MoreHorizontal, Pencil, Plus, Share2, Trash2, Upload, X } from "lucide-react";
 import AuthView from "@/components/AuthView";
 import ChatWorkbench from "@/components/ChatWorkbench";
@@ -39,6 +40,8 @@ export default function HomePage() {
   const [sending, setSending] = useState(false);
   const [chatMenuOpen, setChatMenuOpen] = useState(false);
   const [sidebarChatMenuId, setSidebarChatMenuId] = useState<string | null>(null);
+  const [sidebarChatMenuPos, setSidebarChatMenuPos] = useState<{ top?: number; bottom?: number; left: number; openUp: boolean } | null>(null);
+  const sidebarMenuRef = useRef<HTMLDivElement | null>(null);
   const [renamingChatId, setRenamingChatId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [shareCopied, setShareCopied] = useState(false);
@@ -59,6 +62,32 @@ export default function HomePage() {
     if (!user) return;
     loadWorkspaceData();
   }, [user]);
+
+  useEffect(() => {
+    if (!sidebarChatMenuId) return;
+    function closeMenu() {
+      setSidebarChatMenuId(null);
+      setSidebarChatMenuPos(null);
+    }
+    function onPointerDown(e: MouseEvent) {
+      if (sidebarMenuRef.current && !sidebarMenuRef.current.contains(e.target as Node)) {
+        closeMenu();
+      }
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") closeMenu();
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", closeMenu);
+    window.addEventListener("scroll", closeMenu, true);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", closeMenu);
+      window.removeEventListener("scroll", closeMenu, true);
+    };
+  }, [sidebarChatMenuId]);
 
   useEffect(() => {
     if (!showDatasetModal) return;
@@ -585,7 +614,23 @@ export default function HomePage() {
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            setSidebarChatMenuId((cur) => (cur === c.id ? null : c.id));
+                            if (sidebarChatMenuId === c.id) {
+                              setSidebarChatMenuId(null);
+                              setSidebarChatMenuPos(null);
+                              return;
+                            }
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            const menuW = 176;
+                            const estimatedH = 168;
+                            const spaceBelow = window.innerHeight - rect.bottom;
+                            const openUp = spaceBelow < estimatedH + 72 && rect.top > estimatedH;
+                            const left = Math.max(8, Math.min(rect.right - menuW, window.innerWidth - menuW - 8));
+                            setSidebarChatMenuPos(
+                              openUp
+                                ? { bottom: Math.max(8, window.innerHeight - rect.top + 6), left, openUp: true }
+                                : { top: Math.min(rect.bottom + 6, window.innerHeight - estimatedH - 8), left, openUp: false }
+                            );
+                            setSidebarChatMenuId(c.id);
                           }}
                           className="shrink-0 rounded p-1 text-neutral-500 transition hover:bg-neutral-200 hover:text-black"
                           title="Chat options"
@@ -594,48 +639,6 @@ export default function HomePage() {
                           <MoreHorizontal className="h-4 w-4" />
                         </button>
                       </>
-                    )}
-                    {sidebarChatMenuId === c.id && (
-                      <div
-                        className="animate-pop-in absolute right-1 top-10 z-50 w-44 rounded-xl border border-neutral-200 bg-white p-1.5 text-xs shadow-xl"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => startRenameChat(c.id, c.title)}
-                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-neutral-800 hover:bg-neutral-100"
-                        >
-                          <Pencil className="h-3.5 w-3.5" /> Rename
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await navigator.clipboard.writeText(`${c.title}\n${window.location.href}`);
-                            setSidebarChatMenuId(null);
-                          }}
-                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-neutral-800 hover:bg-neutral-100"
-                        >
-                          <Share2 className="h-3.5 w-3.5" /> Share
-                        </button>
-                        <a
-                          href={api.exportChatUrl(c.id, "md")}
-                          onClick={() => setSidebarChatMenuId(null)}
-                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-neutral-800 hover:bg-neutral-100"
-                        >
-                          <Download className="h-3.5 w-3.5" /> Export (.md)
-                        </a>
-                        <div className="my-1 h-px bg-neutral-100" />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSidebarChatMenuId(null);
-                            setConfirmTarget({ type: "chat", id: c.id, name: c.title });
-                          }}
-                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-red-600 hover:bg-red-50"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" /> Delete
-                        </button>
-                      </div>
                     )}
                   </div>
                 ))
@@ -804,6 +807,74 @@ export default function HomePage() {
           />
         )}
       </main>
+
+      {sidebarChatMenuId &&
+        sidebarChatMenuPos &&
+        typeof document !== "undefined" &&
+        (() => {
+          const targetChat = chats.find((c) => c.id === sidebarChatMenuId);
+          if (!targetChat) return null;
+          return createPortal(
+            <div
+              ref={sidebarMenuRef}
+              style={{
+                position: "fixed",
+                left: sidebarChatMenuPos.left,
+                top: sidebarChatMenuPos.top,
+                bottom: sidebarChatMenuPos.bottom,
+              }}
+              className={`animate-pop-in z-[80] w-44 rounded-xl border border-neutral-200 bg-white p-1.5 text-xs shadow-xl ${
+                sidebarChatMenuPos.openUp ? "origin-bottom-right" : "origin-top-right"
+              }`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setSidebarChatMenuPos(null);
+                  startRenameChat(targetChat.id, targetChat.title);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-neutral-800 hover:bg-neutral-100"
+              >
+                <Pencil className="h-3.5 w-3.5" /> Rename
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(`${targetChat.title}\n${window.location.href}`);
+                  setSidebarChatMenuId(null);
+                  setSidebarChatMenuPos(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-neutral-800 hover:bg-neutral-100"
+              >
+                <Share2 className="h-3.5 w-3.5" /> Share
+              </button>
+              <a
+                href={api.exportChatUrl(targetChat.id, "md")}
+                onClick={() => {
+                  setSidebarChatMenuId(null);
+                  setSidebarChatMenuPos(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-neutral-800 hover:bg-neutral-100"
+              >
+                <Download className="h-3.5 w-3.5" /> Export (.md)
+              </a>
+              <div className="my-1 h-px bg-neutral-100" />
+              <button
+                type="button"
+                onClick={() => {
+                  setSidebarChatMenuId(null);
+                  setSidebarChatMenuPos(null);
+                  setConfirmTarget({ type: "chat", id: targetChat.id, name: targetChat.title });
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-red-600 hover:bg-red-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Delete
+              </button>
+            </div>,
+            document.body
+          );
+        })()}
 
       {showDatasetModal && workspace && activeDataset && (
         <div
