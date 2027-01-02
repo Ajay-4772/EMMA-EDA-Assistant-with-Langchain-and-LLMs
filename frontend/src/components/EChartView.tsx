@@ -21,6 +21,25 @@ function quantile(sorted: number[], p: number): number {
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
 }
 
+const SINGLE_SERIES_PALETTE = [
+  "#2563EB", // royal blue
+  "#D4A373", // warm sandal
+  "#E11D48", // rose red
+  "#7C3AED", // violet
+  "#059669", // emerald
+  "#0891B2", // cyan teal
+  "#D97706", // amber
+  "#4F46E5", // indigo
+  "#0D9488", // teal
+  "#C026D3", // magenta
+];
+
+function pickSeriesColor(seed: string): string {
+  let h = 0;
+  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+  return SINGLE_SERIES_PALETTE[h % SINGLE_SERIES_PALETTE.length];
+}
+
 function buildOption(spec: ChartSpec, activeType: ChartSpec["type"], isDark: boolean): echarts.EChartsOption {
   const fg = isDark ? "#ffffff" : "#0a0a0a";
   const muted = isDark ? "#a3a3a3" : "#525252";
@@ -39,8 +58,8 @@ function buildOption(spec: ChartSpec, activeType: ChartSpec["type"], isDark: boo
     itemStyle: { color: CHART_PALETTE[i % CHART_PALETTE.length] },
   }));
 
-  const PRIMARY = isDark ? "#f5f5f5" : "#111111";
-  const HIST_COLOR = isDark ? "#d4d4d4" : "#262626";
+  const PRIMARY = pickSeriesColor(`${spec.title}|${spec.x}|${spec.y}|${activeType}`);
+  const HIST_COLOR = pickSeriesColor(`hist|${spec.title}|${spec.x}`);
   const CUMULATIVE_COLOR = "#059669";
   const NEGATIVE_COLOR = "#EF4444";
   const TOTAL_COLOR = isDark ? "#E5E7EB" : "#0F172A";

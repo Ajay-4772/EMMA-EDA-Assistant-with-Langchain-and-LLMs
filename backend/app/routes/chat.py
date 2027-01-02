@@ -335,7 +335,8 @@ def export_decision_memo(
   {''.join(sections)}
   <script>
     const items = {charts_json};
-    const palette = ['#2563EB', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#06B6D4', '#EC4899', '#6366F1', '#14B8A6', '#F97316'];
+    const palette = ['#2563EB', '#D4A373', '#E11D48', '#7C3AED', '#059669', '#0891B2', '#D97706', '#4F46E5', '#0D9488', '#C026D3'];
+    function pickColor(seed) {{ let h = 0; for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0; return palette[h % palette.length]; }}
     items.forEach(({{ id, spec }}) => {{
       const el = document.getElementById(id);
       if (!el || typeof echarts === 'undefined') return;
@@ -343,6 +344,7 @@ def export_decision_memo(
       const rows = spec.data || [];
       const cats = rows.map(r => {{ const s = String(r[spec.x] ?? ''); return s.length > 20 ? s.slice(0, 18) + '…' : s; }});
       const vals = rows.map(r => Number(r[spec.y]) || 0);
+      const cColor = pickColor(`${{spec.title}}|${{spec.x}}|${{spec.y}}|${{spec.type}}`);
       let opt = {{ color: palette, tooltip: {{ trigger: spec.type === 'pie' || spec.type === 'donut' || spec.type === 'funnel' ? 'item' : 'axis' }} }};
       if (spec.type === 'pie' || spec.type === 'donut') {{
         opt.legend = {{ bottom: 0, type: 'scroll' }};
@@ -350,7 +352,7 @@ def export_decision_memo(
       }} else if (spec.type === 'scatter' || spec.type === 'bubble') {{
         opt.xAxis = {{ type: 'value', name: spec.x }};
         opt.yAxis = {{ type: 'value', name: spec.y }};
-        opt.series = [{{ type: 'scatter', symbolSize: 10, itemStyle: {{ color: '#111111', opacity: 0.72 }}, data: rows.map(r => [Number(r[spec.x]) || 0, Number(r[spec.y]) || 0]) }}];
+        opt.series = [{{ type: 'scatter', symbolSize: 10, itemStyle: {{ color: cColor, opacity: 0.78 }}, data: rows.map(r => [Number(r[spec.x]) || 0, Number(r[spec.y]) || 0]) }}];
       }} else if (spec.type === 'funnel') {{
         opt.series = [{{ type: 'funnel', left: '10%', width: '80%', sort: 'descending', data: rows.map((r, i) => ({{ name: cats[i], value: vals[i], itemStyle: {{ color: palette[i % palette.length] }} }})) }}];
       }} else if (spec.type === 'treemap') {{
@@ -359,12 +361,12 @@ def export_decision_memo(
         opt.grid = {{ left: 52, right: 20, top: 20, bottom: 52, containLabel: true }};
         opt.xAxis = {{ type: 'category', data: cats, axisLabel: {{ rotate: cats.length > 6 ? 24 : 0 }} }};
         opt.yAxis = {{ type: 'value' }};
-        opt.series = [{{ type: 'line', smooth: true, data: vals, lineStyle: {{ color: '#111111', width: 2.5 }}, itemStyle: {{ color: '#111111' }}, areaStyle: spec.type === 'area' ? {{ color: 'rgba(17,17,17,0.14)' }} : undefined }}];
+        opt.series = [{{ type: 'line', smooth: true, data: vals, lineStyle: {{ color: cColor, width: 2.5 }}, itemStyle: {{ color: cColor }}, areaStyle: spec.type === 'area' ? {{ opacity: 0.18 }} : undefined }}];
       }} else {{
         opt.grid = {{ left: 52, right: 20, top: 20, bottom: 58, containLabel: true }};
         opt.xAxis = {{ type: 'category', data: cats, axisLabel: {{ rotate: cats.length > 6 ? 24 : 0 }} }};
         opt.yAxis = {{ type: 'value' }};
-        opt.series = [{{ type: 'bar', barMaxWidth: 42, data: vals, itemStyle: {{ color: spec.type === 'histogram' ? '#262626' : '#111111', borderRadius: [4, 4, 0, 0] }} }}];
+        opt.series = [{{ type: 'bar', barMaxWidth: 42, data: vals, itemStyle: {{ color: cColor, borderRadius: [4, 4, 0, 0] }} }}];
       }}
       chart.setOption(opt);
       window.addEventListener('resize', () => chart.resize());

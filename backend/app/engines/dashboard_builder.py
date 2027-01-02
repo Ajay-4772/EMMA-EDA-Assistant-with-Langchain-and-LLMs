@@ -469,7 +469,8 @@ def render_dashboard_html(dashboard: dict[str, Any]) -> str:
 <script>
 const charts = {charts_json};
 const container = document.getElementById('charts');
-const palette = ['#2563EB', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#06B6D4', '#EC4899', '#6366F1'];
+const palette = ['#2563EB', '#D4A373', '#E11D48', '#7C3AED', '#059669', '#0891B2', '#D97706', '#4F46E5'];
+function pickColor(seed) {{ let h = 0; for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0; return palette[h % palette.length]; }}
 charts.forEach((c, idx) => {{
   const box = document.createElement('div');
   box.className = 'chart-box';
@@ -483,18 +484,19 @@ charts.forEach((c, idx) => {{
   }}
   const chart = echarts.init(document.getElementById(`c-${{idx}}`));
   const rows = c.data || [];
+  const cColor = pickColor(`${{c.title}}|${{idx}}|${{c.type}}`);
   let opt = {{ color: palette, tooltip: {{ trigger: c.type === 'pie' ? 'item' : 'axis' }} }};
   if (c.type === 'pie') {{
     opt.series = [{{ type: 'pie', radius: ['42%', '70%'], data: rows.map(r => ({{ name: String(r[c.x] ?? ''), value: Number(r[c.y] ?? 0) }})) }}];
   }} else if (c.type === 'scatter') {{
     opt.xAxis = {{ type: 'value', name: c.x }};
     opt.yAxis = {{ type: 'value', name: c.y }};
-    opt.series = [{{ type: 'scatter', data: rows.map(r => [Number(r[c.x] ?? 0), Number(r[c.y] ?? 0)]) }}];
+    opt.series = [{{ type: 'scatter', itemStyle: {{ color: cColor, opacity: 0.78 }}, data: rows.map(r => [Number(r[c.x] ?? 0), Number(r[c.y] ?? 0)]) }}];
   }} else {{
     opt.grid = {{ left: 48, right: 16, top: 18, bottom: 48 }};
     opt.xAxis = {{ type: 'category', data: rows.map(r => String(r[c.x] ?? '')), axisLabel: {{ rotate: rows.length > 5 ? 24 : 0 }} }};
     opt.yAxis = {{ type: 'value' }};
-    opt.series = [{{ type: c.type === 'line' ? 'line' : 'bar', smooth: true, barMaxWidth: 42, itemStyle: {{ color: c.type === 'histogram' ? '#262626' : '#111111', borderRadius: c.type === 'line' ? 0 : [4, 4, 0, 0] }}, lineStyle: c.type === 'line' ? {{ color: '#111111', width: 2.5 }} : undefined, data: rows.map(r => Number(r[c.y] ?? 0)) }}];
+    opt.series = [{{ type: c.type === 'line' ? 'line' : 'bar', smooth: true, barMaxWidth: 42, itemStyle: {{ color: cColor, borderRadius: c.type === 'line' ? 0 : [4, 4, 0, 0] }}, lineStyle: c.type === 'line' ? {{ color: cColor, width: 2.5 }} : undefined, data: rows.map(r => Number(r[c.y] ?? 0)) }}];
   }}
   chart.setOption(opt);
   window.addEventListener('resize', () => chart.resize());
