@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Building2, Check, ChevronDown, Download, LogOut, Menu, Plus, Trash2, Upload, X } from "lucide-react";
+import { Building2, Check, ChevronDown, Copy, Download, LogOut, Menu, MoreHorizontal, Plus, Share2, Trash2, Upload, X } from "lucide-react";
 import AuthView from "@/components/AuthView";
 import ChatWorkbench from "@/components/ChatWorkbench";
+import ConfirmModal from "@/components/ConfirmModal";
 import ContextModal from "@/components/ContextModal";
 import DataExplorer from "@/components/DataExplorer";
 import SessionTimeoutGuard from "@/components/SessionTimeoutGuard";
@@ -33,7 +34,12 @@ export default function HomePage() {
   const [showContext, setShowContext] = useState(false);
   const [showDatasetModal, setShowDatasetModal] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadingName, setUploadingName] = useState("");
   const [sending, setSending] = useState(false);
+  const [chatMenuOpen, setChatMenuOpen] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
+  const [confirmTarget, setConfirmTarget] = useState<{ type: "chat" | "dataset"; id: string; name: string } | null>(null);
+  const [deletingTarget, setDeletingTarget] = useState(false);
   const [bannerError, setBannerError] = useState("");
   const fileRef = useRef<HTMLInputElement | null>(null);
 
@@ -85,6 +91,7 @@ export default function HomePage() {
   async function uploadFile(file: File) {
     if (!workspace) return;
     setUploading(true);
+    setUploadingName(file.name);
     setBannerError("");
     try {
       const uploaded = await api.uploadDataset(workspace.id, file);
@@ -96,6 +103,7 @@ export default function HomePage() {
       setBannerError(err instanceof Error ? err.message : "Upload failed.");
     } finally {
       setUploading(false);
+      setUploadingName("");
       if (fileRef.current) fileRef.current.value = "";
     }
   }
@@ -150,18 +158,45 @@ export default function HomePage() {
     }
   }
 
-  async function handleDeleteChat(chatId: string) {
+  async function handleConfirmDelete() {
+    if (!confirmTarget) return;
+    setDeletingTarget(true);
     setBannerError("");
     try {
-      await api.deleteChat(chatId);
-      setChats((prev) => prev.filter((c) => c.id !== chatId));
-      if (activeChatId === chatId) {
-        setActiveChatId(null);
-        setMessages([]);
+      if (confirmTarget.type === "chat") {
+        await api.deleteChat(confirmTarget.id);
+        setChats((prev) => prev.filter((c) => c.id !== confirmTarget.id));
+        if (activeChatId === confirmTarget.id) {
+          setActiveChatId(null);
+          setMessages([]);
+        }
+        setChatMenuOpen(false);
+      } else {
+        await api.deleteDataset(confirmTarget.id);
+        setDatasets((prev) => prev.filter((d) => d.id !== confirmTarget.id));
+        if (activeDataset?.id === confirmTarget.id) {
+          setActiveDataset(null);
+          setShowDatasetModal(false);
+        }
       }
+      setConfirmTarget(null);
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : "Failed to delete chat.");
+      setBannerError(err instanceof Error ? err.message : "Delete failed.");
+    } finally {
+      setDeletingTarget(false);
     }
+  }
+
+  async function handleShareChat() {
+    const title = chats.find((c) => c.id === activeChatId)?.title || "EMMA Analysis";
+    const lines = [
+      `# ${title}`,
+      "",
+      ...messages.map((m) => (m.role === "user" ? `**Q:** ${m.content}` : `**EMMA:** ${m.content}`)),
+    ];
+    await navigator.clipboard.writeText(lines.join("\n\n"));
+    setShareCopied(true);
+    setTimeout(() => setShareCopied(false), 1800);
   }
 
   async function handleInvestigateAnomaly(prompt: string) {
@@ -216,6 +251,7 @@ export default function HomePage() {
         onClick={() => {
           setNavOpen((v) => !v);
           setProfileOpen(false);
+          setChatMenuOpen(false);
         }}
         className="press fixed left-3 top-3 z-50 grid h-9 w-9 place-items-center rounded-xl border border-neutral-200 bg-white/95 text-black shadow-sm backdrop-blur-md hover:bg-neutral-100"
         aria-label={navOpen ? "Close menu" : "Open menu"}
@@ -223,6 +259,84 @@ export default function HomePage() {
       >
         {navOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
       </button>
+
+      {/* Top-right Chat options menu (Share, Export, Delete) */}
+      {tab === "chat" && activeChatId && (
+        <div className="fixed right-3 top-3 z-50">
+          <button
+            type="button"
+            onClick={() => setChatMenuOpen((v) => !v)}
+            className="press grid h-9 w-9 place-items-center rounded-xl border border-neutral-200 bg-white/95 text-black shadow-sm backdrop-blur-md hover:bg-neutral-100"
+            aria-label="Chat options"
+            aria-expanded={chatMenuOpen}
+          >
+            <MoreHorizontal className="h-4 w-4" />
+          </button>
+
+          {chatMenuOpen && (
+            <div className="animate-pop-in absolute right-0 top-11 w-52 rounded-xl border border-neutral-200 bg-white p-1.5 text-xs shadow-xl">
+              <button
+                type="button"
+                onClick={handleShareChat}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-neutral-800 hover:bg-neutral-100"
+              >
+                {shareCopied ? <Check className="h-3.5 w-3.5" /> : <Share2 className="h-3.5 w-3.5" />}
+                <span>{shareCopied ? "Summary copied!" : "Share summary"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(window.location.href);
+                  setShareCopied(true);
+                  setTimeout(() => setShareCopied(false), 1500);
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-neutral-800 hover:bg-neutral-100"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                <span>Copy app link</span>
+              </button>
+              {messages.length > 0 && (
+                <>
+                  <div className="my-1 h-px bg-neutral-100" />
+                  <a
+                    href={api.exportChatUrl(activeChatId, "md")}
+                    onClick={() => setChatMenuOpen(false)}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-neutral-800 hover:bg-neutral-100"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Export Markdown
+                  </a>
+                  <a
+                    href={api.exportChatUrl(activeChatId, "html")}
+                    onClick={() => setChatMenuOpen(false)}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-neutral-800 hover:bg-neutral-100"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Export Report (.html)
+                  </a>
+                  <a
+                    href={api.exportChatUrl(activeChatId, "json")}
+                    onClick={() => setChatMenuOpen(false)}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-neutral-800 hover:bg-neutral-100"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Export JSON
+                  </a>
+                </>
+              )}
+              <div className="my-1 h-px bg-neutral-100" />
+              <button
+                type="button"
+                onClick={() => {
+                  const title = chats.find((c) => c.id === activeChatId)?.title || "this chat";
+                  setChatMenuOpen(false);
+                  setConfirmTarget({ type: "chat", id: activeChatId, name: title });
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-red-600 hover:bg-red-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Delete chat
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Bright white frosted backdrop when drawer is open */}
       {navOpen && (
@@ -367,20 +481,20 @@ export default function HomePage() {
           </div>
 
           <div>
-            <div className="mb-1.5 px-2 text-[10px] font-medium uppercase tracking-wider text-neutral-400">
+            <div className="mb-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
               Chats
             </div>
-            <div className="space-y-0.5">
+            <div className="space-y-0.5 text-sm">
               {chats.length === 0 ? (
-                <p className="px-2.5 py-1 text-[11px] text-neutral-400">No chats yet</p>
+                <p className="px-2.5 py-1 text-xs text-neutral-400">No chats yet</p>
               ) : (
                 chats.map((c) => (
                   <div
                     key={c.id}
-                    className={`group flex items-center justify-between gap-1 rounded-lg px-2.5 py-1.5 transition ${
+                    className={`group flex items-center justify-between gap-1 rounded-lg px-2.5 py-2 transition ${
                       activeChatId === c.id && tab === "chat"
                         ? "bg-neutral-100 font-medium text-black"
-                        : "text-neutral-600 hover:bg-neutral-50 hover:text-black"
+                        : "text-neutral-700 hover:bg-neutral-50 hover:text-black"
                     }`}
                   >
                     <button
@@ -392,9 +506,10 @@ export default function HomePage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleDeleteChat(c.id)}
-                      className="rounded p-0.5 text-neutral-400 opacity-0 transition hover:text-black group-hover:opacity-100"
+                      onClick={() => setConfirmTarget({ type: "chat", id: c.id, name: c.title })}
+                      className="rounded p-1 text-red-500 opacity-75 transition hover:bg-red-50 hover:text-red-600 hover:opacity-100"
                       title="Delete chat"
+                      aria-label={`Delete chat ${c.title}`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -405,29 +520,45 @@ export default function HomePage() {
           </div>
 
           <div>
-            <div className="mb-1.5 px-2 text-[10px] font-medium uppercase tracking-wider text-neutral-400">
+            <div className="mb-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
               Datasets
             </div>
-            <div className="space-y-0.5">
+            <div className="space-y-1 text-sm">
               {datasets.length === 0 ? (
-                <p className="px-2.5 py-1 text-[11px] text-neutral-400">No datasets</p>
+                <p className="px-2.5 py-1 text-xs text-neutral-400">No datasets</p>
               ) : (
                 datasets.map((ds) => (
-                  <button
+                  <div
                     key={ds.id}
-                    type="button"
-                    onClick={() => selectDataset(ds)}
-                    className={`w-full rounded-lg px-2.5 py-1.5 text-left transition ${
+                    className={`group flex items-center justify-between gap-1 rounded-lg px-2.5 py-2 transition ${
                       activeDataset?.id === ds.id
                         ? "bg-black text-white"
                         : "text-neutral-700 hover:bg-neutral-100 hover:text-black"
                     }`}
                   >
-                    <div className="truncate font-medium">{ds.name}</div>
-                    <div className={`text-[10px] ${activeDataset?.id === ds.id ? "text-neutral-300" : "text-neutral-400"}`}>
-                      {ds.row_count.toLocaleString()} rows · {ds.health_score}
-                    </div>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => selectDataset(ds)}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <div className="truncate text-sm font-medium">{ds.name}</div>
+                      <div className={`text-[11px] ${activeDataset?.id === ds.id ? "text-neutral-300" : "text-neutral-500"}`}>
+                        {ds.row_count.toLocaleString()} rows · {ds.health_score}
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setConfirmTarget({ type: "dataset", id: ds.id, name: ds.name });
+                      }}
+                      className="shrink-0 rounded p-1 text-red-500 opacity-80 transition hover:bg-red-50 hover:text-red-600 hover:opacity-100"
+                      title="Delete dataset"
+                      aria-label={`Delete dataset ${ds.name}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 ))
               )}
             </div>
@@ -528,12 +659,13 @@ export default function HomePage() {
             workspaceId={workspace.id}
             dataset={activeDataset}
             connectors={connectors}
+            onUploadClick={() => fileRef.current?.click()}
             onDeleted={(id) => {
               setDatasets((prev) => prev.filter((d) => d.id !== id));
               if (activeDataset?.id === id) setActiveDataset(null);
             }}
             onDatasetCreated={(ds) => {
-              setDatasets((prev) => [ds, ...prev]);
+              setDatasets((prev) => [ds, ...prev.filter((d) => d.id !== ds.id)]);
               setActiveDataset(ds);
             }}
           />
@@ -595,6 +727,34 @@ export default function HomePage() {
           onClose={() => setShowContext(false)}
         />
       )}
+
+      {uploading && (
+        <div className="animate-fade-in fixed inset-0 z-[105] flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
+          <div className="animate-pop-in flex w-full max-w-sm flex-col items-center gap-3 rounded-2xl border border-neutral-200 bg-white p-6 text-center shadow-2xl">
+            <div className="flex items-center gap-1.5">
+              <span className="h-2 w-2 animate-dot-pulse rounded-full bg-orange-400" style={{ animationDelay: "0ms" }} />
+              <span className="h-2 w-2 animate-dot-pulse rounded-full bg-orange-400" style={{ animationDelay: "180ms" }} />
+              <span className="h-2 w-2 animate-dot-pulse rounded-full bg-orange-400" style={{ animationDelay: "360ms" }} />
+            </div>
+            <div className="text-sm font-semibold text-black">Uploading dataset...</div>
+            {uploadingName && <div className="max-w-full truncate text-xs text-neutral-500">{uploadingName}</div>}
+            <div className="text-[11px] text-neutral-400">Compressing to Parquet & scanning quality</div>
+          </div>
+        </div>
+      )}
+
+      <ConfirmModal
+        open={Boolean(confirmTarget)}
+        title={confirmTarget?.type === "dataset" ? "Delete dataset?" : "Delete chat?"}
+        description={
+          confirmTarget?.type === "dataset"
+            ? `"${confirmTarget.name}" and its stored Parquet file will be permanently deleted.`
+            : `Delete "${confirmTarget?.name}" and all its messages permanently?`
+        }
+        busy={deletingTarget}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setConfirmTarget(null)}
+      />
 
       <SessionTimeoutGuard
         active={Boolean(user)}

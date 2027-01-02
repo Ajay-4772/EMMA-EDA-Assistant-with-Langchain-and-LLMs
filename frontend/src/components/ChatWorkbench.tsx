@@ -8,6 +8,7 @@ import EChartView from "./EChartView";
 import EmmaLogo from "./EmmaLogo";
 import FormattedText from "./FormattedText";
 import ProofCard from "./ProofCard";
+import ThinkingIndicator from "./ThinkingIndicator";
 
 interface Props {
   chatId: string | null;
@@ -398,13 +399,7 @@ export default function ChatWorkbench({
             </div>
           )}
 
-          {sending && (
-            <div className="animate-fade-in flex items-center gap-1.5 py-2">
-              <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "0ms" }} />
-              <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "160ms" }} />
-              <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "320ms" }} />
-            </div>
-          )}
+          {sending && <ThinkingIndicator hasDataset={Boolean(dataset)} />}
           <div ref={bottomRef} className="h-px w-full" />
         </div>
       </div>

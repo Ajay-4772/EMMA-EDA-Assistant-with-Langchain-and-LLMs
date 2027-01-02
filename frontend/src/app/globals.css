@@ -143,6 +143,15 @@ html.dark ::selection {
   color: #0d0d0d;
 }
 
+/* Theme toggle switch knob & track stay crisp high-contrast in dark mode */
+html.dark .toggle-track {
+  background-color: #525252 !important;
+  border-color: #737373 !important;
+}
+html.dark .toggle-knob {
+  background-color: #ffffff !important;
+}
+
 /* Red error & logout states look sharp on dark surfaces */
 html.dark .bg-red-50 { background-color: rgba(239, 68, 68, 0.14) !important; }
 html.dark .border-red-200 { border-color: rgba(239, 68, 68, 0.35) !important; }

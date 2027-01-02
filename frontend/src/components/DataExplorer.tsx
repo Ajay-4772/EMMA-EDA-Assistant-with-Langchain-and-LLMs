@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, Play, ShieldCheck, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Play, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { api } from "@/lib/api";
 import type { ConnectorInfo, Dataset } from "@/types";
+import ConfirmModal from "./ConfirmModal";
 import DataTable from "./DataTable";
 
 interface Props {
@@ -12,9 +13,17 @@ interface Props {
   connectors: ConnectorInfo[];
   onDeleted: (datasetId: string) => void;
   onDatasetCreated: (ds: Dataset) => void;
+  onUploadClick?: () => void;
 }
 
-export default function DataExplorer({ workspaceId, dataset, connectors, onDeleted, onDatasetCreated }: Props) {
+export default function DataExplorer({
+  workspaceId,
+  dataset,
+  connectors,
+  onDeleted,
+  onDatasetCreated,
+  onUploadClick,
+}: Props) {
   const [sql, setSql] = useState("SELECT * FROM data LIMIT 25");
   const [sqlRows, setSqlRows] = useState<Record<string, unknown>[]>([]);
   const [sqlError, setSqlError] = useState("");
@@ -131,21 +140,35 @@ export default function DataExplorer({ workspaceId, dataset, connectors, onDelet
     }
   }
 
-  async function handleDelete() {
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  async function handleDeleteConfirmed() {
     if (!dataset) return;
-    await api.deleteDataset(dataset.id);
-    onDeleted(dataset.id);
+    setDeleting(true);
+    try {
+      await api.deleteDataset(dataset.id);
+      setConfirmDelete(false);
+      onDeleted(dataset.id);
+    } finally {
+      setDeleting(false);
+    }
   }
 
   if (!dataset) {
     return (
       <div className="w-full flex-1 space-y-6 overflow-y-auto px-8 pb-8 pt-16">
-        <div className="rounded-xl border border-dashed border-neutral-300 bg-white p-8 text-center">
-          <h3 className="text-sm font-semibold text-black">Select or upload a dataset</h3>
+        <button
+          type="button"
+          onClick={onUploadClick}
+          className="press flex w-full flex-col items-center justify-center rounded-xl border-2 border-dashed border-neutral-300 bg-white p-8 text-center transition hover:border-black hover:bg-neutral-50"
+        >
+          <Upload className="mb-2 h-6 w-6 text-neutral-600" />
+          <h3 className="text-sm font-semibold text-black">Click to upload a dataset</h3>
           <p className="mt-1 text-xs text-neutral-500">
             CSV, TSV, Parquet, JSON/JSONL, and Excel via DuckDB.
           </p>
-        </div>
+        </button>
 
         <div>
           <h3 className="mb-3 text-sm font-semibold text-black">Connectors</h3>
@@ -313,14 +336,24 @@ export default function DataExplorer({ workspaceId, dataset, connectors, onDelet
           </div>
           <button
             type="button"
-            onClick={handleDelete}
-            className="rounded-lg border border-neutral-200 p-2 text-neutral-500 transition hover:border-black hover:text-black"
+            onClick={() => setConfirmDelete(true)}
+            className="press rounded-lg border border-red-200 p-2 text-red-600 transition hover:bg-red-50 hover:text-red-700"
             title="Delete dataset"
+            aria-label="Delete dataset"
           >
             <Trash2 className="h-4 w-4" />
           </button>
         </div>
       </div>
+
+      <ConfirmModal
+        open={confirmDelete}
+        title="Delete dataset?"
+        description={`"${dataset.name}" and its stored Parquet file will be permanently deleted.`}
+        busy={deleting}
+        onConfirm={handleDeleteConfirmed}
+        onCancel={() => setConfirmDelete(false)}
+      />
 
       {edaError && <p className="rounded-lg bg-neutral-100 px-3 py-2 text-xs text-black">{edaError}</p>}
       {qcError && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{qcError}</p>}
