@@ -1,22 +1,45 @@
-# EMMA v3 — Free, Open-Source AI Data Analytics Workbench
+# EMMA v3 — Evidence-Driven AI Data Analytics Workbench
 
-A minimal, **zero-cost-to-run ($0)** analytics workbench for data analysts and analytics teams.
+**AI interprets. DuckDB calculates. Evidence verifies. Security protects.**
 
-## Features
+A minimal, **zero-cost-to-run ($0)** analytics workbench built with FastAPI, DuckDB, SQLGlot, Next.js 14, Apache ECharts, Neon PostgreSQL, Cloudflare R2 + Backblaze B2, and Firebase Auth.
 
-- **Minimal Chat Interface**: Clean white & black UI, centered composer on new chats (docks to bottom during conversation), `+` action menu, interactive slide-out drawer, profile popover, and clean compact Login/Sign up card.
-- **Out-of-Core DuckDB Engine**: Upload CSV, TSV, Parquet, JSON/JSONL, and Excel files — runs vectorized SQL in a strict read-only sandbox (`enable_external_access = false`, `SELECT`/`WITH`-only guard, row cap).
-- **1-Click Instant EDA (0 AI tokens)**: Deterministic DuckDB summary stats (min/max/mean/median/p95/stddev), top categorical breakdowns, and Pearson correlation pairs.
-- **Automated Gap Scanner**: Detects high missingness, duplicate rows, constant columns, and IQR outliers on every upload.
-- **Company & Domain Context ("Semantic Brain")**: Define company overview, goals, fiscal year, KPIs, and column glossary — injected into every analysis.
-- **Verifiable Proof Cards**: Every AI answer persists its table, **Apache ECharts** chart, executed SQL, row counts, data quality caveats, and assumptions.
-- **Analyst vs. Executive View**: Switch framing between statistical precision and decision-ready takeaways.
-- **Exportable Decision Memos**: Download any conversation as a reproducible Markdown report (`GET /api/chats/{chat_id}/export`).
-- **Live Streaming Monitor**: Free webhook ingest → DuckDB rolling windows + SSE live feed + z-score anomaly detection + **Investigate in Chat** bridge.
-- **Read-Only PostgreSQL Connector**: Test connection, list tables, and run read-only SQL pushdown directly against any PostgreSQL database (credentials stay in memory only).
-- **Unstructured Log & Text Extractor**: Paste server logs, tickets, or notes to extract severity levels, normalized error signatures, and keywords saved straight into DuckDB.
-- **Free LLM Router ($0)**: Priority fallback across **Google Gemini free tier** (`google-genai`), **Groq free tier**, and **Ollama** (local offline).
-- **Security**: `HttpOnly` cookie sessions, PBKDF2-SHA256 password hashing, fail-safe `JWT_SECRET`, strict cross-tenant ownership isolation, and SHA-256 hash-chained audit logs.
+## Live Deployments
+- **App**: https://emmassistant.vercel.app
+- **Admin Portal**: https://emma-admin-8838.vercel.app
+- **Backend API**: https://emma-backend-pcr0.onrender.com (`/health` · `/ready`)
+
+## Architecture
+```mermaid
+flowchart LR
+  U["User / Browser"] --> FE["Next.js 14 + ECharts (Vercel)"]
+  FE -->|"HttpOnly Cookies"| API["FastAPI Backend (Render)"]
+  API --> SQL["SQLGlot AST Validator"]
+  SQL --> DDB["Sandboxed DuckDB Engine"]
+  API --> LLM["LLM Router (Gemini -> Groq -> Ollama)"]
+  API --> DB["Neon PostgreSQL / SQLite"]
+  API --> OBJ["Cloudflare R2 -> Backblaze B2 Failover"]
+  API --> AUD["SHA-256 Hash-Chained Audit Log"]
+```
+
+## Core Capabilities
+- **Evidence-Driven AI Chat**: Ask questions in plain English—EMMA translates intent to read-only SQL, runs deterministic calculations in DuckDB, and attaches a collapsible **Execution flow** proof card (SQL, row count, latency, warnings, provider/model).
+- **Multi-Dataset Joins & Comparison**: Attach a second dataset directly in chat (`+ Compare dataset`) to run safe cross-table SQL (`JOIN`, `UNION ALL`, aggregate comparisons across `data` and `data_2`).
+- **1-Click Dataset → Executive Dashboard**: Deterministically converts any dataset (zero LLM tokens) into KPI cards, up to 4 auto-selected ECharts charts, key takeaways, and a column summary table—exportable as **Interactive HTML**, **Print / Save PDF**, **BI-ready CSV** (Excel / Power BI / Tableau), **JSON Spec**, and **Slide Summary**.
+- **Custom KPI Dashboards**: Pin charts or tables from any chat message onto your saved workspace **Dashboards** tab with one click, ready for stakeholder presentations and PDF printing.
+- **Shareable Read-Only Reports (`/share`)**: Generate 7-day HMAC-SHA256 signed report links that anyone can view and print—internal proof SQL, hashes, and tenant identifiers are stripped automatically.
+- **Automated Quality Alerts & Gap Scanner**: Profiles every upload (missing values, duplicates, constant columns, IQR outliers), tracks historical quality baselines (`quality_alerts`), detects health-score regressions, and supports workspace-wide quality scans.
+- **Full-Screen Data Explorer**: Inspect column stats, preview rows, run 1-click EDA & Quality Checks, execute sandboxed custom SQL, connect read-only PostgreSQL databases, or parse unstructured logs into DuckDB tables.
+- **Live Streaming Monitor**: Webhook ingestion into rolling DuckDB windows with SSE live updates, z-score (`|z| >= 2.5`) anomaly alerts, and an **Investigate in Chat** bridge.
+- **Isolated Admin Portal**: Dedicated admin authentication (`emma_admin_session`), RBAC user management, audit-chain integrity check, telemetry/cache stats, and live pooled R2/B2 storage status.
+- **Adaptive Light & Dark Theme**: Follows OS/system default before sign-in; smooth **Appearance** sun/moon toggle available after login.
+
+## Security & Reliability
+- **SQL Defense-in-Depth**: SQLGlot AST parser allows only single read-only `SELECT`/`WITH` statements against authorized tables, blocking DDL/DML, comments, file/network functions, and system catalogs, paired with `SET enable_external_access = false`, memory/thread limits, concurrency semaphores, and query timeouts.
+- **Strict Session & Tenant Isolation**: `HttpOnly; Secure; SameSite=None` cookies with matching deletion attributes on logout, separate user vs. admin cookie scopes, PBKDF2-SHA256 password hashing, proxy-aware (`X-Forwarded-For`) auth rate limiting, and owner checks on every resource endpoint.
+- **Tamper-Evident Audit Trail**: Canonical SHA-256 hash-chained audit logs with secret redaction and HMAC checkpoints.
+- **Object Storage & Deduplication**: SHA-256 upload deduplication, auto-Parquet compression, Cloudflare R2 primary storage with Backblaze B2 automatic failover.
+- **Observability & Container Hardening**: `/health` liveness and `/ready` DB readiness probes, HSTS/security headers, global safe 500 error handler, non-root `Dockerfile` with `HEALTHCHECK`, and **Alembic** migrations (`0001_initial_schema` → `0002_alerts_and_pinned`).
 
 ## Quick Start
 
@@ -28,7 +51,6 @@ python -m venv .venv
 pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
-EMMA automatically loads `.env` (`GEMINI_API_KEY`, `GROQ_API_KEY`, or local `OLLAMA_URL`) with UTF-8 / UTF-16 auto-detection.
 
 ### 2. Frontend
 ```powershell
@@ -38,22 +60,24 @@ npm run dev
 ```
 Open `http://localhost:3000`.
 
-### 3. Tests
+### 3. Tests & CI
 ```powershell
 cd backend
 pytest -v
 ```
+- **Backend tests**: **89 passed, 0 warnings** (covers SQL injection, tenant isolation, audit integrity, DuckDB limits, R2/B2 failover, Alembic roundtrip, share links, dashboard exports, multi-dataset joins, quality regression alerts, and pinned dashboards).
+- **CI**: GitHub Actions (`.github/workflows/ci.yml`) runs Python compile check, `pytest -v`, `npx tsc --noEmit`, and `npm run build` on every push and PR to `main`.
 
-### 4. One-Command Docker Run ($0 self-hosted)
+### 4. Database Migrations (Alembic)
+```powershell
+cd backend
+# New database
+alembic upgrade head
+# Existing production database (stamp baseline once without altering data)
+alembic stamp head
+```
+
+### 5. Docker
 ```powershell
 docker compose up --build
 ```
-GitHub Actions CI (`.github/workflows/ci.yml`) automatically runs `pytest -v`, `npx tsc --noEmit`, and `npm run build` on every push and pull request to `main`.
-
-## Connector Catalog
-| Connector | Cost Tier | Status |
-|---|---|---|
-| Local Files (DuckDB) | Free ($0) | Ready |
-| Live Event Stream (Webhook + SSE) | Free ($0) | Ready |
-| PostgreSQL (read-only pushdown) | Free / Self-hosted | Ready (`pip install psycopg2-binary`) |
-| ClickHouse / BigQuery / Snowflake / Kafka | Free or BYO | Adapter Interface |
