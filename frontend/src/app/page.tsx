@@ -20,6 +20,7 @@ type Tab = "chat" | "data" | "dashboards" | "streams";
 export default function HomePage() {
   const [user, setUser] = useState<User | null>(null);
   const [checking, setChecking] = useState(true);
+  const [restoring, setRestoring] = useState(false);
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [datasets, setDatasets] = useState<Dataset[]>([]);
   const [activeDataset, setActiveDataset] = useState<Dataset | null>(null);
@@ -136,6 +137,13 @@ export default function HomePage() {
   }
 
   async function loadWorkspaceData() {
+    const hasSavedSession =
+      typeof window !== "undefined" &&
+      Boolean(
+        sessionStorage.getItem("emma_active_chat_id") ||
+          sessionStorage.getItem("emma_active_dataset_id")
+      );
+    if (hasSavedSession) setRestoring(true);
     try {
       const [{ workspaces }, { connectors: connList }] = await Promise.all([api.listWorkspaces(), api.listConnectors()]);
       setConnectors(connList);
@@ -151,7 +159,7 @@ export default function HomePage() {
       setStreams(stRes.streams);
       setChats(chRes.chats);
 
-      // Restore the user's active working view across page refreshes (cleared on Logout)
+      // Restore the user's active working view in parallel across page refreshes (cleared on Logout)
       if (typeof window !== "undefined") {
         const savedMode = sessionStorage.getItem("emma_mode");
         if (savedMode === "analyst" || savedMode === "executive") setMode(savedMode);
@@ -160,27 +168,36 @@ export default function HomePage() {
         const savedDsId = sessionStorage.getItem("emma_active_dataset_id");
         const savedSecId = sessionStorage.getItem("emma_secondary_dataset_id");
 
+        const tasks: Promise<void>[] = [];
         if (savedChatId && chRes.chats.some((c) => c.id === savedChatId)) {
-          try {
-            const chatRes = await api.getChat(savedChatId);
-            setActiveChatId(savedChatId);
-            setMessages(chatRes.messages);
-            if (!savedDsId && chatRes.chat.dataset_id) {
-              const fullDs = await api.getDataset(chatRes.chat.dataset_id);
-              setActiveDataset(fullDs);
-            }
-          } catch {
-            sessionStorage.removeItem("emma_active_chat_id");
-          }
+          tasks.push(
+            api
+              .getChat(savedChatId)
+              .then(async (chatRes) => {
+                setActiveChatId(savedChatId);
+                setMessages(chatRes.messages);
+                if (!savedDsId && chatRes.chat.dataset_id) {
+                  const fullDs = await api.getDataset(chatRes.chat.dataset_id);
+                  setActiveDataset(fullDs);
+                }
+              })
+              .catch(() => {
+                sessionStorage.removeItem("emma_active_chat_id");
+              })
+          );
         }
         if (savedDsId && dsRes.datasets.some((d) => d.id === savedDsId)) {
-          try {
-            const fullDs = await api.getDataset(savedDsId);
-            setActiveDataset(fullDs);
-          } catch {
-            sessionStorage.removeItem("emma_active_dataset_id");
-          }
+          tasks.push(
+            api
+              .getDataset(savedDsId)
+              .then((fullDs) => setActiveDataset(fullDs))
+              .catch(() => {
+                sessionStorage.removeItem("emma_active_dataset_id");
+              })
+          );
         }
+        if (tasks.length > 0) await Promise.all(tasks);
+
         if (savedSecId && dsRes.datasets.some((d) => d.id === savedSecId)) {
           const sec = dsRes.datasets.find((d) => d.id === savedSecId) || null;
           setSecondaryDataset(sec);
@@ -196,6 +213,8 @@ export default function HomePage() {
         return;
       }
       setBannerError(msg);
+    } finally {
+      setRestoring(false);
     }
   }
 
@@ -412,10 +431,14 @@ export default function HomePage() {
     setProfileOpen(false);
   }
 
-  if (checking) {
+  if (checking || restoring) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-white text-sm text-neutral-500">
-        Loading...
+      <main className="flex min-h-screen items-center justify-center bg-white">
+        <div className="flex items-center gap-1.5" role="status" aria-label="Loading">
+          <span className="h-2 w-2 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "0ms" }} />
+          <span className="h-2 w-2 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "180ms" }} />
+          <span className="h-2 w-2 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "360ms" }} />
+        </div>
       </main>
     );
   }
