@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Building2, Check, ChevronDown, Copy, Download, LogOut, Menu, MoreHorizontal, Plus, Share2, Trash2, Upload, X } from "lucide-react";
+import { Building2, Check, ChevronDown, Copy, Download, LogOut, Menu, MoreHorizontal, Pencil, Plus, Share2, Trash2, Upload, X } from "lucide-react";
 import AuthView from "@/components/AuthView";
 import ChatWorkbench from "@/components/ChatWorkbench";
 import ConfirmModal from "@/components/ConfirmModal";
@@ -38,6 +38,8 @@ export default function HomePage() {
   const [sending, setSending] = useState(false);
   const [chatMenuOpen, setChatMenuOpen] = useState(false);
   const [sidebarChatMenuId, setSidebarChatMenuId] = useState<string | null>(null);
+  const [renamingChatId, setRenamingChatId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
   const [shareCopied, setShareCopied] = useState(false);
   const [confirmTarget, setConfirmTarget] = useState<{ type: "chat" | "dataset"; id: string; name: string } | null>(null);
   const [deletingTarget, setDeletingTarget] = useState(false);
@@ -159,6 +161,27 @@ export default function HomePage() {
     }
   }
 
+  function startRenameChat(chatId: string, currentTitle: string) {
+    setRenamingChatId(chatId);
+    setRenameDraft(currentTitle);
+    setSidebarChatMenuId(null);
+    setChatMenuOpen(false);
+    setNavOpen(true);
+  }
+
+  async function commitRenameChat(chatId: string) {
+    const trimmed = renameDraft.trim();
+    const existing = chats.find((c) => c.id === chatId);
+    setRenamingChatId(null);
+    if (!trimmed || !existing || trimmed === existing.title) return;
+    try {
+      const updated = await api.renameChat(chatId, trimmed);
+      setChats((prev) => prev.map((c) => (c.id === chatId ? { ...c, title: updated.title } : c)));
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : "Failed to rename chat.");
+    }
+  }
+
   async function handleConfirmDelete() {
     if (!confirmTarget) return;
     setDeletingTarget(true);
@@ -276,6 +299,17 @@ export default function HomePage() {
 
           {chatMenuOpen && (
             <div className="animate-pop-in absolute right-0 top-11 w-52 rounded-xl border border-neutral-200 bg-white p-1.5 text-xs shadow-xl">
+              <button
+                type="button"
+                onClick={() => {
+                  const title = chats.find((c) => c.id === activeChatId)?.title || "";
+                  startRenameChat(activeChatId, title);
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-neutral-800 hover:bg-neutral-100"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                <span>Rename</span>
+              </button>
               <button
                 type="button"
                 onClick={handleShareChat}
@@ -498,33 +532,63 @@ export default function HomePage() {
                         : "text-neutral-700 hover:bg-neutral-50 hover:text-black"
                     }`}
                   >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSidebarChatMenuId(null);
-                        selectChat(c.id);
-                      }}
-                      className="min-w-0 flex-1 truncate text-left"
-                    >
-                      {c.title}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSidebarChatMenuId((cur) => (cur === c.id ? null : c.id));
-                      }}
-                      className="shrink-0 rounded p-1 text-neutral-500 transition hover:bg-neutral-200 hover:text-black"
-                      title="Chat options"
-                      aria-label={`Options for ${c.title}`}
-                    >
-                      <MoreHorizontal className="h-4 w-4" />
-                    </button>
+                    {renamingChatId === c.id ? (
+                      <input
+                        type="text"
+                        autoFocus
+                        value={renameDraft}
+                        maxLength={120}
+                        onChange={(e) => setRenameDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            commitRenameChat(c.id);
+                          } else if (e.key === "Escape") {
+                            setRenamingChatId(null);
+                          }
+                        }}
+                        onBlur={() => commitRenameChat(c.id)}
+                        className="min-w-0 flex-1 rounded-md border border-neutral-300 bg-white px-2 py-0.5 text-sm text-black outline-none focus:border-black"
+                        aria-label="Rename chat"
+                      />
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSidebarChatMenuId(null);
+                            selectChat(c.id);
+                          }}
+                          className="min-w-0 flex-1 truncate text-left"
+                        >
+                          {c.title}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSidebarChatMenuId((cur) => (cur === c.id ? null : c.id));
+                          }}
+                          className="shrink-0 rounded p-1 text-neutral-500 transition hover:bg-neutral-200 hover:text-black"
+                          title="Chat options"
+                          aria-label={`Options for ${c.title}`}
+                        >
+                          <MoreHorizontal className="h-4 w-4" />
+                        </button>
+                      </>
+                    )}
                     {sidebarChatMenuId === c.id && (
                       <div
                         className="animate-pop-in absolute right-1 top-10 z-50 w-44 rounded-xl border border-neutral-200 bg-white p-1.5 text-xs shadow-xl"
                         onClick={(e) => e.stopPropagation()}
                       >
+                        <button
+                          type="button"
+                          onClick={() => startRenameChat(c.id, c.title)}
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-neutral-800 hover:bg-neutral-100"
+                        >
+                          <Pencil className="h-3.5 w-3.5" /> Rename
+                        </button>
                         <button
                           type="button"
                           onClick={async () => {
@@ -771,17 +835,19 @@ export default function HomePage() {
       )}
 
       {uploading && (
-        <div className="animate-fade-in fixed inset-0 z-[105] flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
-          <div className="animate-pop-in flex w-full max-w-sm flex-col items-center gap-3 rounded-2xl border border-neutral-200 bg-white p-6 text-center shadow-2xl">
-            <div className="flex items-center gap-1.5">
-              <span className="h-2 w-2 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "0ms" }} />
-              <span className="h-2 w-2 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "180ms" }} />
-              <span className="h-2 w-2 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "360ms" }} />
-            </div>
-            <div className="text-sm font-semibold text-black">Uploading dataset...</div>
-            {uploadingName && <div className="max-w-full truncate text-xs text-neutral-500">{uploadingName}</div>}
-            <div className="text-[11px] text-neutral-400">Compressing to Parquet & scanning quality</div>
-          </div>
+        <div
+          role="status"
+          aria-live="polite"
+          className="animate-pop-in pointer-events-none fixed bottom-24 left-1/2 z-[105] flex max-w-xs -translate-x-1/2 items-center gap-2.5 rounded-full border border-neutral-200 bg-white px-4 py-2 text-xs font-medium text-black shadow-lg"
+        >
+          <span className="flex shrink-0 items-center gap-1">
+            <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "0ms" }} />
+            <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "180ms" }} />
+            <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "360ms" }} />
+          </span>
+          <span className="truncate">
+            Uploading{uploadingName ? ` ${uploadingName}` : "..."}
+          </span>
         </div>
       )}
 

@@ -155,6 +155,7 @@ html.dark .toggle-track {
 }
 html.dark .toggle-knob {
   background-color: #ffffff !important;
+  color: #0d0d0d !important;
 }
 
 /* Red error & logout states look sharp on dark surfaces */

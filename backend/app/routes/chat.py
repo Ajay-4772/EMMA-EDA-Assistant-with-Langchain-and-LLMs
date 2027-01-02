@@ -23,6 +23,10 @@ class CreateChatRequest(BaseModel):
     title: str = "New analysis"
 
 
+class RenameChatRequest(BaseModel):
+    title: str
+
+
 class SendMessageRequest(BaseModel):
     message: str
     mode: str = "analyst"  # analyst | executive
@@ -350,6 +354,26 @@ def export_decision_memo(
         media_type="text/markdown; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="emma_{safe_name}.md"'},
     )
+
+
+@router.patch("/chats/{chat_id}")
+def rename_chat(
+    chat_id: str,
+    payload: RenameChatRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    title = payload.title.strip()[:120]
+    if not title:
+        raise HTTPException(status_code=400, detail="Chat title cannot be empty.")
+    chat = db.query(Chat).filter(Chat.id == chat_id, Chat.owner_id == current_user.id).first()
+    if not chat:
+        raise HTTPException(status_code=404, detail="Chat not found.")
+    chat.title = title
+    chat.updated_at = utcnow()
+    db.commit()
+    db.refresh(chat)
+    return serialize_chat(chat)
 
 
 @router.delete("/chats/{chat_id}")
