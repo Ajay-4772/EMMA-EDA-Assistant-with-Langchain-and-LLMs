@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Activity, ArrowUp, Building2, Check, Copy, Database, Download, Plus, Upload, X } from "lucide-react";
+import { Activity, ArrowUp, Building2, Check, Copy, Database, Download, Pin, Plus, Upload, X } from "lucide-react";
 import type { ChatMessage, Dataset } from "@/types";
 import DataTable from "./DataTable";
 import EChartView from "./EChartView";
@@ -18,6 +18,8 @@ interface DatasetNotice {
 interface Props {
   chatId: string | null;
   dataset: Dataset | null;
+  secondaryDataset?: Dataset | null;
+  availableDatasets?: Dataset[];
   datasetNotices?: DatasetNotice[];
   messages: ChatMessage[];
   sending: boolean;
@@ -31,11 +33,15 @@ interface Props {
   onToggleMode: () => void;
   onOpenTab: (tab: "data" | "streams") => void;
   onDetachDataset: () => void;
+  onSelectSecondaryDataset?: (ds: Dataset | null) => void;
+  onPinMessage?: (msg: ChatMessage) => Promise<void>;
   onInspectDataset: () => void;
 }
 
 export default function ChatWorkbench({
   dataset,
+  secondaryDataset = null,
+  availableDatasets = [],
   datasetNotices = [],
   messages,
   sending,
@@ -49,12 +55,15 @@ export default function ChatWorkbench({
   onToggleMode,
   onOpenTab,
   onDetachDataset,
+  onSelectSecondaryDataset,
+  onPinMessage,
   onInspectDataset,
 }: Props) {
   const [input, setInput] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [pinnedId, setPinnedId] = useState<string | null>(null);
   const [pendingText, setPendingText] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -179,7 +188,7 @@ export default function ChatWorkbench({
   const composer = (
     <div className={`relative z-30 w-full ${isEmpty ? "mx-auto max-w-2xl" : "bg-white px-6 pb-5 pt-2"}`}>
       {dataset && !isEmpty && (
-        <div className="mx-auto mb-2 flex max-w-4xl items-center">
+        <div className="mx-auto mb-2 flex max-w-4xl flex-wrap items-center gap-2">
           <div className="inline-flex items-center gap-1 rounded-full border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-[11px] text-neutral-700">
             <button
               type="button"
@@ -203,6 +212,42 @@ export default function ChatWorkbench({
               <X className="h-3 w-3" />
             </button>
           </div>
+          {secondaryDataset ? (
+            <div className="inline-flex items-center gap-1 rounded-full border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-[11px] text-neutral-700">
+              <span className="text-neutral-400">vs</span>
+              <span className="max-w-[180px] truncate font-medium text-black">{secondaryDataset.name}</span>
+              <button
+                type="button"
+                onClick={() => onSelectSecondaryDataset?.(null)}
+                aria-label="Remove comparison dataset"
+                className="ml-0.5 rounded-full p-0.5 text-neutral-400 hover:bg-neutral-200 hover:text-black"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          ) : (
+            onSelectSecondaryDataset &&
+            availableDatasets.filter((d) => d.id !== dataset.id).length > 0 && (
+              <select
+                value=""
+                onChange={(e) => {
+                  const chosen = availableDatasets.find((d) => d.id === e.target.value) || null;
+                  onSelectSecondaryDataset(chosen);
+                }}
+                aria-label="Compare with second dataset"
+                className="rounded-full border border-dashed border-neutral-300 bg-transparent px-2.5 py-1 text-[11px] text-neutral-600 outline-none hover:border-black hover:text-black"
+              >
+                <option value="">+ Compare dataset</option>
+                {availableDatasets
+                  .filter((d) => d.id !== dataset.id)
+                  .map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+              </select>
+            )
+          )}
         </div>
       )}
       <div className="mx-auto flex max-w-4xl items-end gap-2 rounded-2xl border border-neutral-200 bg-white p-2 shadow-[0_6px_28px_rgba(0,0,0,0.06)] transition duration-200 focus-within:border-black focus-within:ring-4 focus-within:ring-black/5">
@@ -423,6 +468,22 @@ export default function ChatWorkbench({
                         {copiedId === m.id ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                         <span>{copiedId === m.id ? "Copied" : "Copy"}</span>
                       </button>
+                      {onPinMessage && (m.chart || (m.table && m.table.length > 0)) && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await onPinMessage(m);
+                            setPinnedId(m.id);
+                            setTimeout(() => setPinnedId((cur) => (cur === m.id ? null : cur)), 1800);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-neutral-400 transition hover:bg-neutral-100 hover:text-black"
+                          title="Pin to Custom KPI Dashboard"
+                          aria-label="Pin to dashboard"
+                        >
+                          {pinnedId === m.id ? <Check className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
+                          <span>{pinnedId === m.id ? "Pinned" : "Pin"}</span>
+                        </button>
+                      )}
                     </div>
                     {m.proof && <ProofCard proof={m.proof} />}
                   </div>

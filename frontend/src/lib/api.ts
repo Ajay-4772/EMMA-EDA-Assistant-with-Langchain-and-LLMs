@@ -152,6 +152,9 @@ export const api = {
       missing_percent: number;
       duplicate_percent: number;
       health_score: number;
+      prev_health_score?: number | null;
+      delta_health?: number;
+      regression?: boolean;
       alerts: { metric: string; actual: number; threshold: number; message: string }[];
       gap_count: number;
       checked_at: string;
@@ -159,6 +162,68 @@ export const api = {
       method: "POST",
       body: JSON.stringify(thresholds || {}),
     }),
+  getQualityHistory: (datasetId: string) =>
+    apiFetch<{
+      dataset_id: string;
+      history: {
+        id: string;
+        status: "pass" | "alert";
+        health_score: number;
+        prev_health_score: number | null;
+        delta_health: number;
+        missing_percent: number;
+        duplicate_percent: number;
+        regression: boolean;
+        alerts: { metric: string; actual: number; threshold: number; message: string }[];
+        checked_at: string;
+      }[];
+    }>(`/datasets/${datasetId}/quality-history`),
+  scanWorkspaceQuality: (workspaceId: string) =>
+    apiFetch<{
+      workspace_id: string;
+      scanned: number;
+      alerts_found: number;
+      results: {
+        dataset_id: string;
+        dataset_name: string;
+        status: "pass" | "alert";
+        health_score: number;
+        regression: boolean;
+        alert_count: number;
+      }[];
+    }>(`/workspaces/${workspaceId}/quality-scan`, { method: "POST" }),
+  listPins: (workspaceId: string) =>
+    apiFetch<{
+      pins: {
+        id: string;
+        workspace_id: string;
+        title: string;
+        item_type: "chart" | "table" | "kpi";
+        chart: ChartSpec | null;
+        table: Record<string, unknown>[] | null;
+        value_text: string | null;
+        sub_text: string | null;
+        source_chat_id: string | null;
+        created_at: string;
+      }[];
+    }>(`/workspaces/${workspaceId}/pins`),
+  createPin: (
+    workspaceId: string,
+    payload: {
+      title: string;
+      item_type: "chart" | "table" | "kpi";
+      chart?: ChartSpec | null;
+      table?: Record<string, unknown>[] | null;
+      value_text?: string | null;
+      sub_text?: string | null;
+      source_chat_id?: string | null;
+    }
+  ) =>
+    apiFetch<{ id: string }>(`/workspaces/${workspaceId}/pins`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  deletePin: (pinId: string) => apiFetch<{ ok: boolean }>(`/pins/${pinId}`, { method: "DELETE" }),
   uploadDataset: (workspaceId: string, file: File) => {
     const form = new FormData();
     form.append("workspace_id", workspaceId);
@@ -187,10 +252,21 @@ export const api = {
       body: JSON.stringify({ workspace_id: workspaceId, dataset_id: datasetId, title }),
     }),
   getChat: (chatId: string) => apiFetch<{ chat: ChatSummary; messages: ChatMessage[] }>(`/chats/${chatId}`),
-  sendMessage: (chatId: string, message: string, mode: "analyst" | "executive", datasetId: string | null) =>
+  sendMessage: (
+    chatId: string,
+    message: string,
+    mode: "analyst" | "executive",
+    datasetId: string | null,
+    secondaryDatasetId?: string | null
+  ) =>
     apiFetch<{ user_message: ChatMessage; assistant_message: ChatMessage }>(`/chats/${chatId}/messages`, {
       method: "POST",
-      body: JSON.stringify({ message, mode, dataset_id: datasetId }),
+      body: JSON.stringify({
+        message,
+        mode,
+        dataset_id: datasetId,
+        secondary_dataset_id: secondaryDatasetId || null,
+      }),
     }),
   renameChat: (chatId: string, title: string) =>
     apiFetch<ChatSummary>(`/chats/${chatId}`, {

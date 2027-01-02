@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.connection import Base
@@ -137,4 +137,41 @@ class AuditLog(Base):
     detail_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
     prev_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     entry_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class QualityAlert(Base):
+    """Historical dataset quality-check snapshot for regression detection & scheduled alerts."""
+
+    __tablename__ = "quality_alerts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    dataset_id: Mapped[str] = mapped_column(ForeignKey("datasets.id", ondelete="CASCADE"), index=True, nullable=False)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="pass", nullable=False)  # pass | alert
+    health_score: Mapped[float] = mapped_column(Float, default=100.0, nullable=False)
+    prev_health_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    delta_health: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    missing_percent: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    duplicate_percent: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    regression: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    alerts_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class PinnedItem(Base):
+    """User-pinned chart, table, or KPI card saved from chat onto a workspace dashboard."""
+
+    __tablename__ = "pinned_items"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True, nullable=False)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    item_type: Mapped[str] = mapped_column(String(20), default="chart", nullable=False)  # chart | table | kpi
+    chart_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    table_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    value_text: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    sub_text: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    source_chat_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)

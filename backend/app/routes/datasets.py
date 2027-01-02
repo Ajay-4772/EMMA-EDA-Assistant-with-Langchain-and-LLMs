@@ -14,7 +14,7 @@ from app.core.audit import record_audit
 from app.core.cache import query_cache
 from app.core.security import get_current_user
 from app.db.connection import get_db
-from app.db.models import Dataset, User, Workspace
+from app.db.models import Dataset, QualityAlert, User, Workspace
 from app.engines.connectors import PostgresReadOnlyConnector, list_connectors_catalog
 from app.engines.dashboard_builder import build_dataset_dashboard, render_dashboard_html
 from app.engines.duckdb_engine import (
@@ -436,6 +436,33 @@ def run_quality_check(
             "message": f"Health score ({health_score}) is below minimum ({payload.min_health_score}).",
         })
 
+    prev = (
+        db.query(QualityAlert)
+        .filter(QualityAlert.dataset_id == ds.id, QualityAlert.owner_id == current_user.id)
+        .order_by(QualityAlert.checked_at.desc())
+        .first()
+    )
+    prev_health = float(prev.health_score) if prev is not None else None
+    delta_health = round(health_score - prev_health, 2) if prev_health is not None else 0.0
+    regression = bool((prev_health is not None and health_score < prev_health) or len(alerts) > 0)
+    checked_at = datetime.now(timezone.utc)
+
+    alert_row = QualityAlert(
+        dataset_id=ds.id,
+        owner_id=current_user.id,
+        status="alert" if alerts else "pass",
+        health_score=health_score,
+        prev_health_score=prev_health,
+        delta_health=delta_health,
+        missing_percent=missing_pct,
+        duplicate_percent=duplicate_pct,
+        regression=regression,
+        alerts_json=json.dumps(alerts),
+        checked_at=checked_at,
+    )
+    db.add(alert_row)
+    db.commit()
+
     result = {
         "dataset_id": ds.id,
         "status": "alert" if alerts else "pass",
@@ -443,9 +470,12 @@ def run_quality_check(
         "missing_percent": missing_pct,
         "duplicate_percent": duplicate_pct,
         "health_score": health_score,
+        "prev_health_score": prev_health,
+        "delta_health": delta_health,
+        "regression": regression,
         "alerts": alerts,
         "gap_count": len(gaps),
-        "checked_at": datetime.now(timezone.utc).isoformat(),
+        "checked_at": checked_at.isoformat(),
     }
     record_audit(
         db,
@@ -453,9 +483,79 @@ def run_quality_check(
         target_type="dataset",
         target_id=ds.id,
         owner_id=current_user.id,
-        detail={"status": result["status"], "alert_count": len(alerts)},
+        detail={"status": result["status"], "alert_count": len(alerts), "regression": regression},
     )
     return result
+
+
+@router.get("/datasets/{dataset_id}/quality-history")
+def dataset_quality_history(
+    dataset_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    ds = db.query(Dataset).filter(Dataset.id == dataset_id, Dataset.owner_id == current_user.id).first()
+    if not ds:
+        raise HTTPException(status_code=404, detail="Dataset not found.")
+    rows = (
+        db.query(QualityAlert)
+        .filter(QualityAlert.dataset_id == ds.id, QualityAlert.owner_id == current_user.id)
+        .order_by(QualityAlert.checked_at.desc())
+        .limit(10)
+        .all()
+    )
+    return {
+        "dataset_id": ds.id,
+        "history": [
+            {
+                "id": r.id,
+                "status": r.status,
+                "health_score": r.health_score,
+                "prev_health_score": r.prev_health_score,
+                "delta_health": r.delta_health,
+                "missing_percent": r.missing_percent,
+                "duplicate_percent": r.duplicate_percent,
+                "regression": r.regression,
+                "alerts": json.loads(r.alerts_json or "[]"),
+                "checked_at": r.checked_at.isoformat(),
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.post("/workspaces/{workspace_id}/quality-scan")
+def workspace_quality_scan(
+    workspace_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Re-run deterministic quality checks across all datasets in a workspace (scheduled or manual)."""
+    ws = db.query(Workspace).filter(Workspace.id == workspace_id, Workspace.owner_id == current_user.id).first()
+    if not ws:
+        raise HTTPException(status_code=404, detail="Workspace not found.")
+    datasets_list = (
+        db.query(Dataset)
+        .filter(Dataset.workspace_id == ws.id, Dataset.owner_id == current_user.id)
+        .all()
+    )
+    results = []
+    for ds in datasets_list:
+        res = run_quality_check(ds.id, QualityCheckRequest(), current_user=current_user, db=db)
+        results.append({
+            "dataset_id": ds.id,
+            "dataset_name": ds.name,
+            "status": res["status"],
+            "health_score": res["health_score"],
+            "regression": res["regression"],
+            "alert_count": len(res["alerts"]),
+        })
+    return {
+        "workspace_id": ws.id,
+        "scanned": len(results),
+        "alerts_found": sum(1 for r in results if r["status"] == "alert" or r["regression"]),
+        "results": results,
+    }
 
 
 @router.get("/datasets/{dataset_id}/dashboard")

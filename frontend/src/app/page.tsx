@@ -7,6 +7,7 @@ import AuthView from "@/components/AuthView";
 import ChatWorkbench from "@/components/ChatWorkbench";
 import ConfirmModal from "@/components/ConfirmModal";
 import ContextModal from "@/components/ContextModal";
+import CustomDashboardView from "@/components/CustomDashboardView";
 import DataExplorer from "@/components/DataExplorer";
 import SessionTimeoutGuard from "@/components/SessionTimeoutGuard";
 import StreamMonitor from "@/components/StreamMonitor";
@@ -14,7 +15,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 import { api } from "@/lib/api";
 import type { ChatMessage, ChatSummary, ConnectorInfo, Dataset, StreamSource, User, Workspace } from "@/types";
 
-type Tab = "chat" | "data" | "streams";
+type Tab = "chat" | "data" | "dashboards" | "streams";
 
 export default function HomePage() {
   const [user, setUser] = useState<User | null>(null);
@@ -22,6 +23,7 @@ export default function HomePage() {
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [datasets, setDatasets] = useState<Dataset[]>([]);
   const [activeDataset, setActiveDataset] = useState<Dataset | null>(null);
+  const [secondaryDataset, setSecondaryDataset] = useState<Dataset | null>(null);
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
   const [streams, setStreams] = useState<StreamSource[]>([]);
   const [chats, setChats] = useState<ChatSummary[]>([]);
@@ -198,7 +200,13 @@ export default function HomePage() {
         setActiveChatId(chatId);
         setChats((prev) => [created, ...prev]);
       }
-      const res = await api.sendMessage(chatId, text, mode, activeDataset?.id ?? null);
+      const res = await api.sendMessage(
+        chatId,
+        text,
+        mode,
+        activeDataset?.id ?? null,
+        secondaryDataset?.id ?? null
+      );
       setMessages((prev) => [...prev, res.user_message, res.assistant_message]);
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : "Analysis failed.");
@@ -442,7 +450,7 @@ export default function HomePage() {
         <div className="flex-1 space-y-5 overflow-y-auto px-4 py-3 text-xs">
           <div>
             <div className="space-y-0.5">
-              {(["chat", "data", "streams"] as Tab[]).map((id) => (
+              {(["chat", "data", "dashboards", "streams"] as Tab[]).map((id) => (
                 <button
                   key={id}
                   type="button"
@@ -456,7 +464,7 @@ export default function HomePage() {
                       : "text-neutral-700 hover:translate-x-0.5 hover:bg-neutral-100 hover:text-black"
                   }`}
                 >
-                  {id === "data" ? "Explorer" : id}
+                  {id === "data" ? "Explorer" : id === "dashboards" ? "Dashboards" : id}
                 </button>
               ))}
             </div>
@@ -756,6 +764,8 @@ export default function HomePage() {
           <ChatWorkbench
             chatId={activeChatId}
             dataset={activeDataset}
+            secondaryDataset={secondaryDataset}
+            availableDatasets={datasets}
             datasetNotices={datasetNotices}
             messages={messages}
             sending={sending}
@@ -768,7 +778,22 @@ export default function HomePage() {
             onOpenContext={() => setShowContext(true)}
             onToggleMode={() => setMode((m) => (m === "analyst" ? "executive" : "analyst"))}
             onOpenTab={(next) => setTab(next)}
-            onDetachDataset={() => setActiveDataset(null)}
+            onDetachDataset={() => {
+              setActiveDataset(null);
+              setSecondaryDataset(null);
+            }}
+            onSelectSecondaryDataset={setSecondaryDataset}
+            onPinMessage={async (msg) => {
+              if (!workspace) return;
+              const title = msg.chart?.title || msg.content.slice(0, 72) || "Pinned Insight";
+              await api.createPin(workspace.id, {
+                title,
+                item_type: msg.chart ? "chart" : "table",
+                chart: msg.chart,
+                table: msg.table,
+                source_chat_id: activeChatId,
+              });
+            }}
             onInspectDataset={async () => {
               if (!activeDataset) return;
               if (!activeDataset.profile) {
@@ -798,6 +823,9 @@ export default function HomePage() {
               setActiveDataset(ds);
             }}
           />
+        )}
+        {tab === "dashboards" && workspace && (
+          <CustomDashboardView workspaceId={workspace.id} />
         )}
         {tab === "streams" && workspace && (
           <StreamMonitor

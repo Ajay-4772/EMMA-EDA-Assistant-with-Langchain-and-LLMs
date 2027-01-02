@@ -281,6 +281,63 @@ def execute_sandboxed_query(
         )
 
 
+def execute_sandboxed_multi_query(
+    file_map: dict[str, Path],
+    sql: str,
+    max_rows: int | None = None,
+    timeout_seconds: int | None = None,
+) -> QueryResult:
+    """Execute a validated read-only SQL query across multiple isolated datasets (e.g. `data`, `data_2`)."""
+    if not file_map:
+        raise ValueError("At least one dataset table is required.")
+    allowed = {k.lower() for k in file_map.keys()}
+    safe_sql = validate_readonly_sql(
+        sql,
+        allowed_tables=allowed,
+        dialect="duckdb",
+        block_qualified_tables=True,
+    )
+    limit = max(1, int(max_rows or settings.max_result_rows))
+    started = time.perf_counter()
+
+    with _managed_duckdb_connection(timeout_seconds=timeout_seconds) as (conn, timed_out):
+        try:
+            for tbl_name, fpath in file_map.items():
+                _load_file_into_connection(conn, fpath, tbl_name)
+            conn.execute("SET enable_external_access = false")
+
+            wrapped_sql = f"SELECT * FROM ({safe_sql}) AS _emma_subq LIMIT {limit + 1}"
+            cursor = conn.execute(wrapped_sql)
+            columns = [desc[0] for desc in (cursor.description or [])]
+            raw_rows = cursor.fetchall()
+        except Exception as exc:
+            if timed_out.is_set() or isinstance(exc, duckdb.InterruptException):
+                logger.warning("duckdb_multi_query_timeout tables=%s", sorted(allowed))
+                raise QueryTimeoutError(
+                    f"Query exceeded the {timeout_seconds or settings.query_timeout_seconds}s time limit."
+                ) from exc
+            raise
+
+        truncated = len(raw_rows) > limit
+        sliced = raw_rows[:limit]
+        rows = [{col: _json_safe(val) for col, val in zip(columns, row)} for row in sliced]
+        elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
+        logger.info(
+            "duckdb_multi_query_ok tables=%s rows=%s truncated=%s duration_ms=%s",
+            sorted(allowed),
+            len(rows),
+            truncated,
+            elapsed_ms,
+        )
+        return QueryResult(
+            columns=columns,
+            rows=rows,
+            row_count=len(rows),
+            truncated=truncated,
+            sql=safe_sql,
+        )
+
+
 def profile_and_scan_gaps(file_path: Path, preview_rows: int = 10) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Build a rich dataset profile and automated Gap Scanner findings using DuckDB."""
     with _managed_duckdb_connection() as (conn, timed_out):

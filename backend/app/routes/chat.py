@@ -31,6 +31,7 @@ class SendMessageRequest(BaseModel):
     message: str
     mode: str = "analyst"  # analyst | executive
     dataset_id: str | None = None
+    secondary_dataset_id: str | None = None
 
 
 def serialize_message(m: Message) -> dict:
@@ -144,11 +145,20 @@ def send_message(
 
     active_dataset_id = payload.dataset_id or chat.dataset_id
     dataset: Dataset | None = None
+    secondary_dataset: Dataset | None = None
     if active_dataset_id:
         dataset = db.query(Dataset).filter(Dataset.id == active_dataset_id, Dataset.owner_id == current_user.id).first()
         if not dataset:
             raise HTTPException(status_code=404, detail="Dataset not found.")
         chat.dataset_id = dataset.id
+    if payload.secondary_dataset_id:
+        secondary_dataset = (
+            db.query(Dataset)
+            .filter(Dataset.id == payload.secondary_dataset_id, Dataset.owner_id == current_user.id)
+            .first()
+        )
+        if not secondary_dataset:
+            raise HTTPException(status_code=404, detail="Secondary dataset not found.")
 
     user_msg = Message(
         chat_id=chat.id,
@@ -164,7 +174,13 @@ def send_message(
     db.commit()
 
     try:
-        output = run_analysis(question=question, mode=payload.mode, workspace=ws, dataset=dataset)
+        output = run_analysis(
+            question=question,
+            mode=payload.mode,
+            workspace=ws,
+            dataset=dataset,
+            secondary_dataset=secondary_dataset,
+        )
     except LLMRouterError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except QuerySafetyError as exc:

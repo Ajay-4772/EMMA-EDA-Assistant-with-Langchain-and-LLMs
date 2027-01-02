@@ -19,7 +19,12 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, ValidationError
 
 from app.db.models import Dataset, Workspace
-from app.engines.duckdb_engine import QueryResult, QuerySafetyError, execute_sandboxed_query
+from app.engines.duckdb_engine import (
+    QueryResult,
+    QuerySafetyError,
+    execute_sandboxed_multi_query,
+    execute_sandboxed_query,
+)
 from app.engines.sql_validator import validate_sql_ast
 from app.engines.storage_router import ensure_local_copy
 from app.llm.router import LLMRouterError, generate_json
@@ -89,17 +94,19 @@ def run_analysis(
     mode: str,  # "analyst" | "executive"
     workspace: Workspace,
     dataset: Dataset | None,
+    secondary_dataset: Dataset | None = None,
 ) -> AnalysisOutput:
     normalized_mode = "executive" if mode == "executive" else "analyst"
     context_block = _format_workspace_context(workspace)
 
-    # Restore dataset from owning remote provider (R2 or B2) if evicted locally
-    if dataset is not None and dataset.file_path:
-        try:
-            _storage = json.loads(dataset.profile_json or "{}").get("storage") or {}
-            ensure_local_copy(Path(dataset.file_path), _storage.get("object_key"), _storage.get("provider"))
-        except Exception:
-            pass
+    # Restore datasets from owning remote provider (R2 or B2) if evicted locally
+    for _ds in (dataset, secondary_dataset):
+        if _ds is not None and _ds.file_path:
+            try:
+                _storage = json.loads(_ds.profile_json or "{}").get("storage") or {}
+                ensure_local_copy(Path(_ds.file_path), _storage.get("object_key"), _storage.get("provider"))
+            except Exception:
+                pass
 
     # Pure business discussion when no dataset is attached
     if dataset is None or not dataset.file_path or not Path(dataset.file_path).exists():
@@ -152,13 +159,46 @@ Return JSON:
         for col in profile.get("columns", [])
     ]
 
+    has_secondary = (
+        secondary_dataset is not None
+        and secondary_dataset.id != dataset.id
+        and bool(secondary_dataset.file_path)
+        and Path(secondary_dataset.file_path).exists()
+    )
+    secondary_block = ""
+    if has_secondary and secondary_dataset is not None:
+        sec_profile = json.loads(secondary_dataset.profile_json or "{}")
+        sec_schema = [
+            {
+                "name": col.get("name"),
+                "type": col.get("type"),
+                "null_percent": col.get("null_percent"),
+                "distinct_count": col.get("distinct_count"),
+                "samples": col.get("samples", []),
+            }
+            for col in sec_profile.get("columns", [])
+        ]
+        secondary_block = f"""
+
+Secondary Dataset for Comparison / Joins: "{secondary_dataset.name}" ({sec_profile.get('row_count', 0):,} rows, health score {sec_profile.get('health_score', 100)}/100)
+SQL table name: data_2 (DuckDB SQL dialect)
+Columns:
+{json.dumps(sec_schema, indent=2)}
+"""
+    tables_instruction = (
+        "Write ONE read-only DuckDB SELECT or WITH query using tables `data` and `data_2` (you may JOIN, UNION ALL, or compare aggregates across both tables)."
+        if has_secondary
+        else "Write ONE read-only DuckDB SELECT or WITH query against table `data` to compute real numbers for the question."
+    )
+    allowed_tables = {"data", "data_2"} if has_secondary else {"data"}
+
     plan_prompt = f"""
 {context_block}
 
 Dataset: "{dataset.name}" ({profile.get('row_count', 0):,} rows, health score {profile.get('health_score', 100)}/100)
 SQL table name: data (DuckDB SQL dialect)
 Columns:
-{json.dumps(schema_summary, indent=2)}
+{json.dumps(schema_summary, indent=2)}{secondary_block}
 
 Known data gaps:
 {json.dumps(gaps[:5], indent=2)}
@@ -167,7 +207,7 @@ Mode: {normalized_mode}
 User question: {question}
 
 Instructions:
-- Write ONE read-only DuckDB SELECT or WITH query against table `data` to compute real numbers for the question.
+- {tables_instruction}
 - Always double-quote column names that contain spaces or special characters.
 - Do NOT use comments, semicolons, DML, DDL, or file-reading functions.
 - ONLY include `chart_spec` when the user EXPLICITLY asks for a chart, graph, plot, bar chart, line chart, pie chart, or visualization. For simple "list", "show", "top", "count", or "how many" questions, ALWAYS set `chart_spec` to `null`.
@@ -191,6 +231,13 @@ Instructions:
         raise LLMRouterError("LLM did not generate a SQL query for the dataset.")
 
     file_path = Path(dataset.file_path)
+    file_map = {"data": file_path, "data_2": Path(secondary_dataset.file_path)} if (has_secondary and secondary_dataset) else {"data": file_path}
+
+    def _run_sql(q: str) -> QueryResult:
+        if has_secondary:
+            return execute_sandboxed_multi_query(file_map, q)
+        return execute_sandboxed_query(file_path, q)
+
     warnings: list[str] = []
     if profile.get("duplicate_percent", 0) >= 1.0:
         warnings.append(f"Dataset has {profile['duplicate_percent']}% duplicate rows.")
@@ -201,7 +248,7 @@ Instructions:
     # Execute sandboxed DuckDB query with 1 self-repair pass (re-validated via SQLGlot AST!)
     started = time.perf_counter()
     try:
-        qres = execute_sandboxed_query(file_path, sql)
+        qres = _run_sql(sql)
     except (QuerySafetyError, Exception) as first_err:
         repair_prompt = f"""
 {plan_prompt}
@@ -212,14 +259,14 @@ The previous DuckDB SQL failed with error:
 Previous SQL:
 {sql}
 
-Fix the SQL so it is a valid read-only DuckDB SELECT/WITH query against `data`.
+Fix the SQL so it is a valid read-only DuckDB SELECT/WITH query against {', '.join(sorted(allowed_tables))}.
 Return the same JSON format.
 """
         raw_plan, provider, model = generate_json(repair_prompt, SYSTEM_PROMPT)
         plan_obj = _validate_plan_dict(raw_plan, require_sql=True)
         assert isinstance(plan_obj, DatasetAnalysisPlan)
         sql = plan_obj.sql.strip()
-        qres = execute_sandboxed_query(file_path, sql)
+        qres = _run_sql(sql)
         warnings.append("Query was auto-repaired after an initial SQL error.")
 
     execution_ms = round((time.perf_counter() - started) * 1000, 2)
@@ -229,7 +276,7 @@ Return the same JSON format.
     # Extract lineage columns from the actual executed SQL
     lineage_cols: list[str] = []
     try:
-        lineage_cols = validate_sql_ast(qres.sql, dialect="duckdb", allowed_tables={"data"}, block_qualified_tables=True).columns
+        lineage_cols = validate_sql_ast(qres.sql, dialect="duckdb", allowed_tables=allowed_tables, block_qualified_tables=True).columns
     except Exception:
         lineage_cols = []
 
@@ -237,12 +284,18 @@ Return the same JSON format.
     chart = _build_chart_spec(qres, raw_chart)
     answer = _compose_answer(plan_obj.answer, qres, normalized_mode)
 
+    source_label = (
+        f"duckdb:{dataset.name} vs {secondary_dataset.name}"
+        if (has_secondary and secondary_dataset)
+        else f"duckdb:{dataset.name}"
+    )
+
     return AnalysisOutput(
         answer=answer,
         table=qres.rows,
         chart=chart,
         proof={
-            "source": f"duckdb:{dataset.name}",
+            "source": source_label,
             "dataset_id": dataset.id,
             "dataset_sha256": dataset.sha256 or None,
             "sql": qres.sql,
