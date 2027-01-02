@@ -112,7 +112,18 @@ export interface StreamStats {
 }
 
 export interface ChartSpec {
-  type: "bar" | "line" | "scatter" | "pie" | "histogram";
+  type:
+    | "bar"
+    | "horizontal_bar"
+    | "line"
+    | "area"
+    | "scatter"
+    | "pie"
+    | "donut"
+    | "radar"
+    | "funnel"
+    | "treemap"
+    | "histogram";
   title: string;
   x: string;
   y: string;
