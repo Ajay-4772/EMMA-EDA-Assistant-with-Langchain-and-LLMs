@@ -174,26 +174,6 @@ export default function ChatWorkbench({
               >
                 <Building2 className="h-3.5 w-3.5" /> Company context
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onOpenTab("data");
-                }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-neutral-800 hover:bg-neutral-100"
-              >
-                <Database className="h-3.5 w-3.5" /> Data Explorer
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onOpenTab("streams");
-                }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-neutral-800 hover:bg-neutral-100"
-              >
-                <Activity className="h-3.5 w-3.5" /> Live Streams
-              </button>
               <div className="my-1 h-px bg-neutral-100" />
               <button
                 type="button"
@@ -208,32 +188,6 @@ export default function ChatWorkbench({
                   {mode}
                 </span>
               </button>
-              {canExport && exportBaseUrl && (
-                <>
-                  <div className="my-1 h-px bg-neutral-100" />
-                  <a
-                    href={`${exportBaseUrl}?fmt=md`}
-                    onClick={() => setMenuOpen(false)}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-neutral-800 hover:bg-neutral-100"
-                  >
-                    <Download className="h-3.5 w-3.5" /> Export Markdown (.md)
-                  </a>
-                  <a
-                    href={`${exportBaseUrl}?fmt=html`}
-                    onClick={() => setMenuOpen(false)}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-neutral-800 hover:bg-neutral-100"
-                  >
-                    <Download className="h-3.5 w-3.5" /> Export Report (.html)
-                  </a>
-                  <a
-                    href={`${exportBaseUrl}?fmt=json`}
-                    onClick={() => setMenuOpen(false)}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-neutral-800 hover:bg-neutral-100"
-                  >
-                    <Download className="h-3.5 w-3.5" /> Export Data (.json)
-                  </a>
-                </>
-              )}
             </div>
           )}
         </div>
@@ -366,25 +320,38 @@ export default function ChatWorkbench({
           {messages.map((m) => (
             <div key={m.id} className={`animate-fade-up flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
               {m.role === "user" ? (
-                <div className="user-bubble max-w-[78%] rounded-2xl bg-black px-4 py-2.5 text-sm leading-relaxed text-white shadow-sm">
-                  <p className="whitespace-pre-wrap">{m.content}</p>
+                <div className="group flex max-w-[78%] flex-col items-end gap-1">
+                  <div className="user-bubble rounded-2xl bg-black px-4 py-2.5 text-sm leading-relaxed text-white shadow-sm">
+                    <p className="whitespace-pre-wrap">{m.content}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => copyAnswer(m.id, m.content)}
+                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-neutral-400 opacity-70 transition hover:bg-neutral-100 hover:text-black hover:opacity-100"
+                    title="Copy prompt"
+                    aria-label="Copy prompt"
+                  >
+                    {copiedId === m.id ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                    <span>{copiedId === m.id ? "Copied" : "Copy"}</span>
+                  </button>
                 </div>
               ) : (
                 <div className="group w-full max-w-full space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-medium text-neutral-400">EMMA · {m.mode}</span>
-                    <button
-                      type="button"
-                      onClick={() => copyAnswer(m.id, m.content)}
-                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] text-neutral-400 opacity-0 transition hover:bg-neutral-100 hover:text-black group-hover:opacity-100"
-                    >
-                      {copiedId === m.id ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                      {copiedId === m.id ? "Copied" : "Copy"}
-                    </button>
-                  </div>
                   <FormattedText text={m.content} />
                   {m.chart && <EChartView spec={m.chart} />}
                   {m.table && m.table.length > 0 && <DataTable rows={m.table} />}
+                  <div className="flex flex-wrap items-center gap-3 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => copyAnswer(m.id, m.content)}
+                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-neutral-400 transition hover:bg-neutral-100 hover:text-black"
+                      title="Copy response"
+                      aria-label="Copy response"
+                    >
+                      {copiedId === m.id ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      <span>{copiedId === m.id ? "Copied" : "Copy"}</span>
+                    </button>
+                  </div>
                   {m.proof && <ProofCard proof={m.proof} />}
                 </div>
               )}

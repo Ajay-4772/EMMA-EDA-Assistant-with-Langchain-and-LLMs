@@ -37,6 +37,7 @@ export default function HomePage() {
   const [uploadingName, setUploadingName] = useState("");
   const [sending, setSending] = useState(false);
   const [chatMenuOpen, setChatMenuOpen] = useState(false);
+  const [sidebarChatMenuId, setSidebarChatMenuId] = useState<string | null>(null);
   const [shareCopied, setShareCopied] = useState(false);
   const [confirmTarget, setConfirmTarget] = useState<{ type: "chat" | "dataset"; id: string; name: string } | null>(null);
   const [deletingTarget, setDeletingTarget] = useState(false);
@@ -491,7 +492,7 @@ export default function HomePage() {
                 chats.map((c) => (
                   <div
                     key={c.id}
-                    className={`group flex items-center justify-between gap-1 rounded-lg px-2.5 py-2 transition ${
+                    className={`group relative flex items-center justify-between gap-1 rounded-lg px-2.5 py-2 transition ${
                       activeChatId === c.id && tab === "chat"
                         ? "bg-neutral-100 font-medium text-black"
                         : "text-neutral-700 hover:bg-neutral-50 hover:text-black"
@@ -499,20 +500,61 @@ export default function HomePage() {
                   >
                     <button
                       type="button"
-                      onClick={() => selectChat(c.id)}
+                      onClick={() => {
+                        setSidebarChatMenuId(null);
+                        selectChat(c.id);
+                      }}
                       className="min-w-0 flex-1 truncate text-left"
                     >
                       {c.title}
                     </button>
                     <button
                       type="button"
-                      onClick={() => setConfirmTarget({ type: "chat", id: c.id, name: c.title })}
-                      className="rounded p-1 text-red-500 opacity-75 transition hover:bg-red-50 hover:text-red-600 hover:opacity-100"
-                      title="Delete chat"
-                      aria-label={`Delete chat ${c.title}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSidebarChatMenuId((cur) => (cur === c.id ? null : c.id));
+                      }}
+                      className="shrink-0 rounded p-1 text-neutral-500 transition hover:bg-neutral-200 hover:text-black"
+                      title="Chat options"
+                      aria-label={`Options for ${c.title}`}
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <MoreHorizontal className="h-4 w-4" />
                     </button>
+                    {sidebarChatMenuId === c.id && (
+                      <div
+                        className="animate-pop-in absolute right-1 top-10 z-50 w-44 rounded-xl border border-neutral-200 bg-white p-1.5 text-xs shadow-xl"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await navigator.clipboard.writeText(`${c.title}\n${window.location.href}`);
+                            setSidebarChatMenuId(null);
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-neutral-800 hover:bg-neutral-100"
+                        >
+                          <Share2 className="h-3.5 w-3.5" /> Share
+                        </button>
+                        <a
+                          href={api.exportChatUrl(c.id, "md")}
+                          onClick={() => setSidebarChatMenuId(null)}
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-neutral-800 hover:bg-neutral-100"
+                        >
+                          <Download className="h-3.5 w-3.5" /> Export (.md)
+                        </a>
+                        <div className="my-1 h-px bg-neutral-100" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSidebarChatMenuId(null);
+                            setConfirmTarget({ type: "chat", id: c.id, name: c.title });
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-red-600 hover:bg-red-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> Delete
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ))
               )}
@@ -732,9 +774,9 @@ export default function HomePage() {
         <div className="animate-fade-in fixed inset-0 z-[105] flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
           <div className="animate-pop-in flex w-full max-w-sm flex-col items-center gap-3 rounded-2xl border border-neutral-200 bg-white p-6 text-center shadow-2xl">
             <div className="flex items-center gap-1.5">
-              <span className="h-2 w-2 animate-dot-pulse rounded-full bg-orange-400" style={{ animationDelay: "0ms" }} />
-              <span className="h-2 w-2 animate-dot-pulse rounded-full bg-orange-400" style={{ animationDelay: "180ms" }} />
-              <span className="h-2 w-2 animate-dot-pulse rounded-full bg-orange-400" style={{ animationDelay: "360ms" }} />
+              <span className="h-2 w-2 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "0ms" }} />
+              <span className="h-2 w-2 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "180ms" }} />
+              <span className="h-2 w-2 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "360ms" }} />
             </div>
             <div className="text-sm font-semibold text-black">Uploading dataset...</div>
             {uploadingName && <div className="max-w-full truncate text-xs text-neutral-500">{uploadingName}</div>}

@@ -107,9 +107,14 @@ html.dark .hover\:bg-black:hover { background-color: #ffffff !important; }
 html.dark .hover\:text-white:hover { color: #0d0d0d !important; }
 html.dark .hover\:border-black:hover { border-color: #ffffff !important; }
 
-/* Keep user chat bubbles distinct charcoal with crisp white text (like ChatGPT) */
-html.dark .user-bubble {
+/* Keep user chat bubbles distinct charcoal with crisp bright white text (like ChatGPT) */
+html.dark .user-bubble,
+html.dark .user-bubble.bg-black.text-white {
   background-color: #2f2f2f !important;
+  color: #ffffff !important;
+}
+html.dark .user-bubble p,
+html.dark .user-bubble span {
   color: #ffffff !important;
 }
 

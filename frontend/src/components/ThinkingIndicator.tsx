@@ -51,9 +51,9 @@ export default function ThinkingIndicator({ hasDataset }: { hasDataset: boolean 
         aria-expanded={open}
       >
         <span className="inline-flex items-center gap-1">
-          <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-orange-400" style={{ animationDelay: "0ms" }} />
-          <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-orange-400" style={{ animationDelay: "180ms" }} />
-          <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-orange-400" style={{ animationDelay: "360ms" }} />
+          <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "0ms" }} />
+          <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "180ms" }} />
+          <span className="h-1.5 w-1.5 animate-dot-pulse rounded-full bg-black" style={{ animationDelay: "360ms" }} />
         </span>
         <span className="font-medium">
           {currentLabel}
@@ -77,7 +77,7 @@ export default function ThinkingIndicator({ hasDataset }: { hasDataset: boolean 
             >
               <span>{label}</span>
               {idx === activeStep && (
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-orange-400" />
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-black" />
               )}
             </div>
           ))}
