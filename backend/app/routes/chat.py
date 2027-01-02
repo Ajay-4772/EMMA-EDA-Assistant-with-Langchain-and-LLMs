@@ -268,10 +268,17 @@ def export_decision_memo(
 
     if fmt == "html":
         sections: list[str] = []
+        chart_items: list[dict] = []
         for msg in msgs:
             role_label = f"Question ({html.escape(msg.mode)})" if msg.role == "user" else "EMMA Analysis"
             content_html = html.escape(msg.content).replace("\n", "<br>")
             block = f"<section class='msg {msg.role}'><div class='label'>{role_label}</div><p>{content_html}</p>"
+            chart = json.loads(msg.chart_json) if msg.chart_json else None
+            if chart and isinstance(chart, dict) and chart.get("data"):
+                cid = f"emma-chart-{len(chart_items)}"
+                chart_items.append({"id": cid, "spec": chart})
+                ctitle = html.escape(str(chart.get("title", "Visualization")))
+                block += f"<div class='chart-card'><div class='chart-title'>{ctitle}</div><div id='{cid}' class='chart-canvas'></div></div>"
             proof = json.loads(msg.proof_json) if msg.proof_json else None
             if proof and proof.get("sql"):
                 block += f"<pre><code>{html.escape(proof['sql'])}</code></pre>"
@@ -283,33 +290,86 @@ def export_decision_memo(
                     "<tr>" + "".join(f"<td>{html.escape(str(r.get(c, '')))}</td>" for c in cols) + "</tr>"
                     for r in table[:25]
                 )
-                block += f"<table><thead><tr>{thead}</tr></thead><tbody>{tbody}</tbody></table>"
+                block += f"<div class='table-wrap'><table><thead><tr>{thead}</tr></thead><tbody>{tbody}</tbody></table></div>"
             block += "</section>"
             sections.append(block)
 
+        charts_json = json.dumps(chart_items, default=str).replace("</", "<\\/")
         doc = f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>EMMA Report — {html.escape(chat.title)}</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
 <style>
-  body {{ font-family: Inter, system-ui, sans-serif; max-width: 860px; margin: 40px auto; padding: 0 24px; color: #111; line-height: 1.6; }}
-  h1 {{ font-size: 24px; margin-bottom: 4px; }}
-  .meta {{ color: #666; font-size: 13px; margin-bottom: 24px; border-bottom: 1px solid #e5e5e5; padding-bottom: 16px; }}
-  .msg {{ margin: 20px 0; padding: 16px; border: 1px solid #e5e5e5; border-radius: 12px; }}
+  * {{ box-sizing: border-box; }}
+  body {{ font-family: Inter, system-ui, -apple-system, sans-serif; max-width: 960px; margin: 36px auto; padding: 0 24px 48px; color: #0a0a0a; line-height: 1.6; background: #fff; }}
+  header {{ display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; border-bottom: 1px solid #e5e5e5; padding-bottom: 16px; margin-bottom: 24px; flex-wrap: wrap; }}
+  h1 {{ font-size: 24px; margin: 0 0 4px; letter-spacing: -0.02em; }}
+  .meta {{ color: #666; font-size: 13px; }}
+  .btn {{ border: 1px solid #d4d4d4; background: #fff; color: #000; padding: 7px 14px; border-radius: 8px; font-size: 12px; font-weight: 500; cursor: pointer; }}
+  .btn:hover {{ background: #f5f5f5; }}
+  .msg {{ margin: 20px 0; padding: 18px; border: 1px solid #e5e5e5; border-radius: 12px; break-inside: avoid; }}
   .msg.user {{ background: #fafafa; }}
   .label {{ font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: #666; margin-bottom: 6px; }}
-  pre {{ background: #111; color: #fff; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 12px; }}
-  table {{ width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 12px; }}
+  .chart-card {{ border: 1px solid #e5e5e5; border-radius: 10px; padding: 14px; margin: 14px 0; background: #fff; }}
+  .chart-title {{ font-size: 13px; font-weight: 600; margin-bottom: 6px; text-align: center; }}
+  .chart-canvas {{ width: 100%; height: 340px; }}
+  pre {{ background: #111; color: #fff; padding: 12px 14px; border-radius: 8px; font-size: 12px; white-space: pre-wrap; word-break: break-word; }}
+  .table-wrap {{ overflow-x: auto; margin-top: 12px; }}
+  table {{ width: 100%; border-collapse: collapse; font-size: 12px; }}
   th, td {{ border: 1px solid #e5e5e5; padding: 6px 8px; text-align: left; }}
-  th {{ background: #f5f5f5; }}
-  @media print {{ body {{ margin: 12px; }} }}
+  th {{ background: #f5f5f5; font-weight: 600; }}
+  @media print {{ .no-print {{ display: none; }} body {{ margin: 12px; }} .chart-canvas {{ height: 280px; }} }}
 </style>
 </head>
 <body>
-  <h1>{html.escape(chat.title)}</h1>
-  <div class="meta">Workspace: {html.escape(ws.name if ws else 'Unknown')} · Generated: {utcnow().strftime('%Y-%m-%d %H:%M UTC')}</div>
+  <header>
+    <div>
+      <h1>{html.escape(chat.title)}</h1>
+      <div class="meta">Workspace: {html.escape(ws.name if ws else 'Unknown')} · Generated: {utcnow().strftime('%Y-%m-%d %H:%M UTC')}</div>
+    </div>
+    <button class="btn no-print" onclick="window.print()">Print / Save PDF</button>
+  </header>
   {''.join(sections)}
+  <script>
+    const items = {charts_json};
+    const palette = ['#2563EB', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#06B6D4', '#EC4899', '#6366F1', '#14B8A6', '#F97316'];
+    items.forEach(({{ id, spec }}) => {{
+      const el = document.getElementById(id);
+      if (!el || typeof echarts === 'undefined') return;
+      const chart = echarts.init(el);
+      const rows = spec.data || [];
+      const cats = rows.map(r => {{ const s = String(r[spec.x] ?? ''); return s.length > 20 ? s.slice(0, 18) + '…' : s; }});
+      const vals = rows.map(r => Number(r[spec.y]) || 0);
+      let opt = {{ color: palette, tooltip: {{ trigger: spec.type === 'pie' || spec.type === 'donut' || spec.type === 'funnel' ? 'item' : 'axis' }} }};
+      if (spec.type === 'pie' || spec.type === 'donut') {{
+        opt.legend = {{ bottom: 0, type: 'scroll' }};
+        opt.series = [{{ type: 'pie', radius: spec.type === 'donut' ? ['42%', '68%'] : '65%', center: ['50%', '46%'], data: rows.map((r, i) => ({{ name: cats[i], value: vals[i], itemStyle: {{ color: palette[i % palette.length] }} }})) }}];
+      }} else if (spec.type === 'scatter' || spec.type === 'bubble') {{
+        opt.xAxis = {{ type: 'value', name: spec.x }};
+        opt.yAxis = {{ type: 'value', name: spec.y }};
+        opt.series = [{{ type: 'scatter', symbolSize: 10, itemStyle: {{ color: '#2563EB', opacity: 0.78 }}, data: rows.map(r => [Number(r[spec.x]) || 0, Number(r[spec.y]) || 0]) }}];
+      }} else if (spec.type === 'funnel') {{
+        opt.series = [{{ type: 'funnel', left: '10%', width: '80%', sort: 'descending', data: rows.map((r, i) => ({{ name: cats[i], value: vals[i], itemStyle: {{ color: palette[i % palette.length] }} }})) }}];
+      }} else if (spec.type === 'treemap') {{
+        opt.series = [{{ type: 'treemap', breadcrumb: {{ show: false }}, data: rows.map((r, i) => ({{ name: cats[i], value: vals[i], itemStyle: {{ color: palette[i % palette.length] }} }})) }}];
+      }} else if (spec.type === 'line' || spec.type === 'area') {{
+        opt.grid = {{ left: 52, right: 20, top: 20, bottom: 52, containLabel: true }};
+        opt.xAxis = {{ type: 'category', data: cats, axisLabel: {{ rotate: cats.length > 6 ? 24 : 0 }} }};
+        opt.yAxis = {{ type: 'value' }};
+        opt.series = [{{ type: 'line', smooth: true, data: vals, lineStyle: {{ color: '#2563EB', width: 2.5 }}, areaStyle: spec.type === 'area' ? {{ opacity: 0.25 }} : undefined }}];
+      }} else {{
+        opt.grid = {{ left: 52, right: 20, top: 20, bottom: 58, containLabel: true }};
+        opt.xAxis = {{ type: 'category', data: cats, axisLabel: {{ rotate: cats.length > 6 ? 24 : 0 }} }};
+        opt.yAxis = {{ type: 'value' }};
+        opt.series = [{{ type: 'bar', data: vals.map((v, i) => ({{ value: v, itemStyle: {{ color: palette[i % palette.length], borderRadius: [5, 5, 0, 0] }} }})) }}];
+      }}
+      chart.setOption(opt);
+      window.addEventListener('resize', () => chart.resize());
+    }});
+  </script>
 </body>
 </html>"""
         return HTMLResponse(
@@ -337,6 +397,13 @@ def export_decision_memo(
             lines.extend([f"## Question ({msg.mode.capitalize()} View)", "", msg.content, ""])
         else:
             lines.extend(["### EMMA Analysis", "", msg.content, ""])
+            chart = json.loads(msg.chart_json) if msg.chart_json else None
+            if chart and isinstance(chart, dict) and chart.get("data"):
+                lines.append(
+                    f"**Visualization:** {chart.get('title', 'Chart')} (`{chart.get('type', 'bar')}` · "
+                    f"x=`{chart.get('x', '')}`, y=`{chart.get('y', '')}`)"
+                )
+                lines.append("")
             table = json.loads(msg.table_json) if msg.table_json else None
             if table and isinstance(table, list) and len(table) > 0 and isinstance(table[0], dict):
                 cols = list(table[0].keys())
