@@ -30,19 +30,32 @@ export default function ThemeToggle({ variant = "icon", className = "" }: Props)
   }
 
   if (variant === "row") {
+    const isDark = mounted ? dark : true;
     return (
       <button
         type="button"
+        role="switch"
+        aria-checked={isDark}
         onClick={toggle}
         className={`press flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-neutral-800 hover:bg-neutral-100 ${className}`}
-        aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
+        aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
       >
         <span className="flex items-center gap-2.5">
-          {mounted && dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          <span>Theme</span>
+          {isDark ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+          <span>{isDark ? "Dark mode" : "Light mode"}</span>
         </span>
-        <span className="rounded bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-black">
-          {mounted ? (dark ? "Dark" : "Light") : "Dark"}
+        <span
+          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors duration-200 ${
+            isDark
+              ? "border-neutral-600 bg-neutral-700"
+              : "border-neutral-300 bg-neutral-200"
+          }`}
+        >
+          <span
+            className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              isDark ? "translate-x-4" : "translate-x-0.5"
+            }`}
+          />
         </span>
       </button>
     );
