@@ -58,3 +58,40 @@ def test_r2_upload_restore_after_restart_and_delete(monkeypatch, tmp_path: Path)
 
     assert storage_router.delete_file_from_r2(key) is True
     assert ("emma-test", key) not in fake.objects
+
+
+def test_b2_failover_upload_restore_and_delete_no_conflict(monkeypatch, tmp_path: Path):
+    monkeypatch.setenv("R2_ENDPOINT_URL", "https://example.r2.cloudflarestorage.com")
+    monkeypatch.setenv("R2_BUCKET", "emma-r2")
+    monkeypatch.setenv("R2_ACCESS_KEY_ID", "r2-key")
+    monkeypatch.setenv("R2_SECRET_ACCESS_KEY", "r2-secret")
+    monkeypatch.setenv("B2_ENDPOINT_URL", "https://s3.us-west-004.backblazeb2.com")
+    monkeypatch.setenv("B2_BUCKET", "emma-b2")
+    monkeypatch.setenv("B2_KEY_ID", "b2-key")
+    monkeypatch.setenv("B2_APPLICATION_KEY", "b2-secret")
+
+    class _FailingR2:
+        def upload_file(self, *_args):
+            raise RuntimeError("R2 unavailable")
+
+    fake_b2 = _FakeS3Client()
+    monkeypatch.setattr(storage_router, "_get_r2_client", lambda: _FailingR2())
+    monkeypatch.setattr(storage_router, "_get_b2_client", lambda: fake_b2)
+
+    local_file = tmp_path / "d2.parquet"
+    local_file.write_bytes(b"PAR1failover")
+    key = "workspaces/w1/datasets/d2.parquet"
+
+    res = storage_router.upload_file_with_failover(local_file, key)
+    assert res == {"remote_synced": True, "provider": "backblaze_b2", "object_key": key}
+    assert ("emma-b2", key) in fake_b2.objects
+
+    # Restore strictly from B2 after local wipe
+    local_file.unlink()
+    restored = storage_router.ensure_local_copy(local_file, key, "backblaze_b2")
+    assert restored.exists()
+    assert restored.read_bytes() == b"PAR1failover"
+
+    # Delete strictly from B2
+    assert storage_router.delete_file_from_remote(key, "backblaze_b2") is True
+    assert ("emma-b2", key) not in fake_b2.objects

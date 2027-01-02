@@ -93,11 +93,11 @@ def run_analysis(
     normalized_mode = "executive" if mode == "executive" else "analyst"
     context_block = _format_workspace_context(workspace)
 
-    # Restore dataset from Cloudflare R2 if evicted locally (e.g., after a Render restart)
+    # Restore dataset from owning remote provider (R2 or B2) if evicted locally
     if dataset is not None and dataset.file_path:
         try:
             _storage = json.loads(dataset.profile_json or "{}").get("storage") or {}
-            ensure_local_copy(Path(dataset.file_path), _storage.get("object_key"))
+            ensure_local_copy(Path(dataset.file_path), _storage.get("object_key"), _storage.get("provider"))
         except Exception:
             pass
 

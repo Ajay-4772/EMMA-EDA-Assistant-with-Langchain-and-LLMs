@@ -24,11 +24,11 @@ from app.engines.duckdb_engine import (
     run_instant_eda,
 )
 from app.engines.storage_router import (
-    delete_file_from_r2,
+    delete_file_from_remote,
     ensure_local_copy,
     list_storage_providers,
     optimize_to_parquet,
-    upload_file_to_r2,
+    upload_file_with_failover,
 )
 from app.engines.text_analyzer import analyze_unstructured_text, save_structured_rows_csv
 from app.services.data_store import save_upload_stream
@@ -81,14 +81,15 @@ def serialize_dataset(ds: Dataset, include_profile: bool = False) -> dict:
     return data
 
 
-def _dataset_object_key(ds: Dataset) -> str | None:
+def _dataset_storage_ref(ds: Dataset) -> tuple[str | None, str | None]:
     try:
         profile = json.loads(ds.profile_json or "{}")
         storage = profile.get("storage") or {}
         key = storage.get("object_key")
-        return str(key) if key else None
+        provider = storage.get("provider")
+        return (str(key) if key else None, str(provider) if provider else None)
     except Exception:
-        return None
+        return (None, None)
 
 
 @router.get("/connectors")
@@ -250,7 +251,7 @@ async def upload_dataset(
         saved_path, file_format, storage_meta = optimize_to_parquet(saved_path)
         profile, gaps = profile_and_scan_gaps(saved_path)
         r2_key = f"workspaces/{ws.id}/datasets/{dataset_id}.{file_format}"
-        remote_meta = upload_file_to_r2(saved_path, r2_key)
+        remote_meta = upload_file_with_failover(saved_path, r2_key)
         storage_meta.update(remote_meta)
         profile["storage"] = storage_meta
     except ValueError as exc:
@@ -318,7 +319,8 @@ def run_dataset_eda(
     if cached is not None:
         return cached
     try:
-        local_path = ensure_local_copy(Path(ds.file_path), _dataset_object_key(ds))
+        obj_key, obj_provider = _dataset_storage_ref(ds)
+        local_path = ensure_local_copy(Path(ds.file_path), obj_key, obj_provider)
         report = run_instant_eda(local_path)
     except QueryTimeoutError as exc:
         raise HTTPException(status_code=504, detail=str(exc)) from exc
@@ -346,7 +348,8 @@ def query_dataset(
     if cached is not None:
         return cached
     try:
-        local_path = ensure_local_copy(Path(ds.file_path), _dataset_object_key(ds))
+        obj_key, obj_provider = _dataset_storage_ref(ds)
+        local_path = ensure_local_copy(Path(ds.file_path), obj_key, obj_provider)
         res = execute_sandboxed_query(local_path, payload.sql)
     except QuerySafetyError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -380,7 +383,8 @@ def run_quality_check(
         raise HTTPException(status_code=404, detail="Dataset not found.")
 
     try:
-        local_path = ensure_local_copy(Path(ds.file_path), _dataset_object_key(ds))
+        obj_key, obj_provider = _dataset_storage_ref(ds)
+        local_path = ensure_local_copy(Path(ds.file_path), obj_key, obj_provider)
         profile, gaps = profile_and_scan_gaps(local_path)
     except QueryTimeoutError as exc:
         raise HTTPException(status_code=504, detail=str(exc)) from exc
@@ -450,7 +454,8 @@ def delete_dataset(
     path = Path(ds.file_path)
     if path.exists():
         path.unlink(missing_ok=True)
-    delete_file_from_r2(_dataset_object_key(ds))
+    obj_key, obj_provider = _dataset_storage_ref(ds)
+    delete_file_from_remote(obj_key, obj_provider)
     db.delete(ds)
     db.commit()
     record_audit(db, action="dataset.delete", target_type="dataset", target_id=dataset_id, owner_id=current_user.id)
