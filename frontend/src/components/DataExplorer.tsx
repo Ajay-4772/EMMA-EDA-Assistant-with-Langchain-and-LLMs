@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Play, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Play, ShieldCheck, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { ConnectorInfo, Dataset } from "@/types";
 import DataTable from "./DataTable";
@@ -34,6 +34,25 @@ export default function DataExplorer({ workspaceId, dataset, connectors, onDelet
   const [edaReport, setEdaReport] = useState<Awaited<ReturnType<typeof api.runEda>> | null>(null);
   const [edaBusy, setEdaBusy] = useState(false);
   const [edaError, setEdaError] = useState("");
+
+  // 1-click deterministic data quality & threshold check
+  const [qcResult, setQcResult] = useState<Awaited<ReturnType<typeof api.qualityCheck>> | null>(null);
+  const [qcBusy, setQcBusy] = useState(false);
+  const [qcError, setQcError] = useState("");
+
+  async function handleRunQualityCheck() {
+    if (!dataset) return;
+    setQcBusy(true);
+    setQcError("");
+    try {
+      const res = await api.qualityCheck(dataset.id);
+      setQcResult(res);
+    } catch (err) {
+      setQcError(err instanceof Error ? err.message : "Quality check failed.");
+    } finally {
+      setQcBusy(false);
+    }
+  }
 
   async function handleRunEda() {
     if (!dataset) return;
@@ -270,7 +289,16 @@ export default function DataExplorer({ workspaceId, dataset, connectors, onDelet
             {dataset.row_count.toLocaleString()} rows · {dataset.column_count} columns · {dataset.file_format.toUpperCase()}
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            disabled={qcBusy}
+            onClick={handleRunQualityCheck}
+            className="press inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3.5 py-2 text-xs font-medium text-black hover:border-black hover:bg-neutral-100 disabled:opacity-40"
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            {qcBusy ? "Checking..." : "Quality Check"}
+          </button>
           <button
             type="button"
             disabled={edaBusy}
@@ -295,6 +323,43 @@ export default function DataExplorer({ workspaceId, dataset, connectors, onDelet
       </div>
 
       {edaError && <p className="rounded-lg bg-neutral-100 px-3 py-2 text-xs text-black">{edaError}</p>}
+      {qcError && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{qcError}</p>}
+
+      {qcResult && (
+        <section className="animate-fade-up space-y-3 rounded-xl border border-neutral-200 bg-white p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              {qcResult.status === "pass" ? (
+                <CheckCircle2 className="h-4 w-4 text-emerald-700" />
+              ) : (
+                <AlertTriangle className="h-4 w-4 text-red-600" />
+              )}
+              <h3 className="text-sm font-semibold text-black">
+                Data Quality Check — {qcResult.status === "pass" ? "Passed" : `${qcResult.alerts.length} Alert${qcResult.alerts.length === 1 ? "" : "s"}`}
+              </h3>
+            </div>
+            <span className="text-xs text-neutral-500">
+              Health {qcResult.health_score}/100 · Missing {qcResult.missing_percent}% · Duplicates {qcResult.duplicate_percent}%
+            </span>
+          </div>
+          {qcResult.alerts.length > 0 ? (
+            <ul className="space-y-1.5 text-xs">
+              {qcResult.alerts.map((a, i) => (
+                <li
+                  key={i}
+                  className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700"
+                >
+                  {a.message}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
+              All quality thresholds passed ({qcResult.row_count.toLocaleString()} rows checked with 0 AI tokens).
+            </p>
+          )}
+        </section>
+      )}
 
       {edaReport && (
         <section className="animate-fade-up space-y-4 rounded-xl border border-neutral-200 bg-white p-5">

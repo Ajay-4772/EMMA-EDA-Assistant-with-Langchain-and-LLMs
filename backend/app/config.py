@@ -61,6 +61,7 @@ class Settings:
     jwt_secret: str
     jwt_secret_ephemeral: bool
     jwt_ttl_seconds: int
+    admin_jwt_ttl_seconds: int
     cookie_secure: bool
     cookie_name: str
     admin_cookie_name: str
@@ -129,7 +130,8 @@ def load_settings() -> Settings:
         duckdb_temp_dir=duckdb_temp_dir,
         jwt_secret=jwt_secret,
         jwt_secret_ephemeral=jwt_secret_ephemeral,
-        jwt_ttl_seconds=int(os.getenv("JWT_TTL_SECONDS", "86400")),
+        jwt_ttl_seconds=max(300, int(os.getenv("JWT_TTL_SECONDS", "14400"))),
+        admin_jwt_ttl_seconds=max(300, int(os.getenv("ADMIN_JWT_TTL_SECONDS", "1800"))),
         cookie_secure=_bool_env("COOKIE_SECURE", False),
         cookie_name="emma_session",
         admin_cookie_name="emma_admin_session",

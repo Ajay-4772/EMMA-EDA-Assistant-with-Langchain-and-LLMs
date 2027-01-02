@@ -41,6 +41,7 @@ class AdminUnlockRequest(BaseModel):
 
 
 def _set_admin_cookies(response: Response, user: User, *, unlocked: bool) -> None:
+    admin_ttl = settings.admin_jwt_ttl_seconds
     admin_token = create_access_token(user, scope="admin")
     response.set_cookie(
         key=settings.admin_cookie_name,
@@ -48,18 +49,18 @@ def _set_admin_cookies(response: Response, user: User, *, unlocked: bool) -> Non
         httponly=True,
         secure=settings.cookie_secure,
         samesite="none" if settings.cookie_secure else "lax",
-        max_age=settings.jwt_ttl_seconds,
+        max_age=admin_ttl,
         path="/",
     )
     if unlocked:
-        unlock_token = create_admin_unlock_token(user, ttl_seconds=3600)
+        unlock_token = create_admin_unlock_token(user, ttl_seconds=admin_ttl)
         response.set_cookie(
             key="emma_admin_unlock",
             value=unlock_token,
             httponly=True,
             secure=settings.cookie_secure,
             samesite="none" if settings.cookie_secure else "lax",
-            max_age=3600,
+            max_age=admin_ttl,
             path="/",
         )
 

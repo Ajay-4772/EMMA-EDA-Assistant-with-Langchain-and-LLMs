@@ -6,6 +6,7 @@ import AuthView from "@/components/AuthView";
 import ChatWorkbench from "@/components/ChatWorkbench";
 import ContextModal from "@/components/ContextModal";
 import DataExplorer from "@/components/DataExplorer";
+import SessionTimeoutGuard from "@/components/SessionTimeoutGuard";
 import StreamMonitor from "@/components/StreamMonitor";
 import ThemeToggle from "@/components/ThemeToggle";
 import { api } from "@/lib/api";
@@ -540,6 +541,17 @@ export default function HomePage() {
           onClose={() => setShowContext(false)}
         />
       )}
+
+      <SessionTimeoutGuard
+        active={Boolean(user)}
+        timeoutMinutes={30}
+        warningMinutes={2}
+        label="session"
+        onTimeout={() => {
+          setBannerError("You were signed out after 30 minutes of inactivity.");
+          handleLogout();
+        }}
+      />
     </div>
   );
 }

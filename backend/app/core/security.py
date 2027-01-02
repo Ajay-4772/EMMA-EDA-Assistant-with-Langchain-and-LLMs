@@ -38,12 +38,13 @@ def verify_password(password: str, stored_hash: str) -> bool:
 
 def create_access_token(user: User, scope: str = "user") -> str:
     header = {"alg": "HS256", "typ": "JWT"}
+    ttl = settings.admin_jwt_ttl_seconds if scope == "admin" else settings.jwt_ttl_seconds
     payload = {
         "sub": user.id,
         "email": user.email,
         "role": user.role,
         "scope": scope,
-        "exp": int(time.time()) + settings.jwt_ttl_seconds,
+        "exp": int(time.time()) + ttl,
     }
     signing_input = f"{_b64_json(header)}.{_b64_json(payload)}"
     signature = hmac.new(

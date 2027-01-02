@@ -116,6 +116,24 @@ export const api = {
       }[];
       correlations: { col_a: string; col_b: string; r: number }[];
     }>(`/datasets/${datasetId}/eda`, { method: "POST" }),
+  qualityCheck: (
+    datasetId: string,
+    thresholds?: { max_missing_percent?: number; max_duplicate_percent?: number; min_health_score?: number }
+  ) =>
+    apiFetch<{
+      dataset_id: string;
+      status: "pass" | "alert";
+      row_count: number;
+      missing_percent: number;
+      duplicate_percent: number;
+      health_score: number;
+      alerts: { metric: string; actual: number; threshold: number; message: string }[];
+      gap_count: number;
+      checked_at: string;
+    }>(`/datasets/${datasetId}/quality-check`, {
+      method: "POST",
+      body: JSON.stringify(thresholds || {}),
+    }),
   uploadDataset: (workspaceId: string, file: File) => {
     const form = new FormData();
     form.append("workspace_id", workspaceId);

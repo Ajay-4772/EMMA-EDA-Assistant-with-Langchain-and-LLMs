@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, CheckCircle2, Eye, EyeOff, LogOut, RefreshCw, ShieldAlert, Trash2 } from "lucide-react";
 import EmmaLogo from "@/components/EmmaLogo";
+import SessionTimeoutGuard from "@/components/SessionTimeoutGuard";
 import ThemeToggle from "@/components/ThemeToggle";
 import { api } from "@/lib/api";
 
@@ -545,6 +546,13 @@ export default function AdminDashboardPage() {
           </section>
         )}
       </main>
+      <SessionTimeoutGuard
+        active={Boolean(overview)}
+        timeoutMinutes={15}
+        warningMinutes={2}
+        label="admin session"
+        onTimeout={handleAdminLogout}
+      />
     </div>
   );
 }
