@@ -25,9 +25,7 @@ export default function AdminDashboardPage() {
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [showLoginPassword, setShowLoginPassword] = useState(false);
-  const [needsUnlock, setNeedsUnlock] = useState(false);
-  const [unlockPassword, setUnlockPassword] = useState("");
-  const [showUnlockPassword, setShowUnlockPassword] = useState(false);
+  const [sessionNotice, setSessionNotice] = useState("");
   const [shakeKey, setShakeKey] = useState(0);
   const [loginStatus, setLoginStatus] = useState<"idle" | "loading" | "success">("idle");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -42,20 +40,33 @@ export default function AdminDashboardPage() {
         api.adminAuditLogs(50),
       ]);
       setNeedsLogin(false);
-      setNeedsUnlock(false);
+      setSessionNotice("");
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem("emma_admin_had_session", "1");
+      }
       setOverview(ov);
       setUsers(us.users);
       setLogs(al.logs);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Access denied.";
       const lower = msg.toLowerCase();
-      if (lower.includes("authentication required") || lower.includes("invalid or expired")) {
+      const isAuthFailure =
+        lower.includes("authentication required") ||
+        lower.includes("invalid or expired") ||
+        lower.includes("unlock required") ||
+        lower.includes("expired") ||
+        lower.includes("unauthorized");
+      if (isAuthFailure) {
+        const hadSession =
+          typeof window !== "undefined" && sessionStorage.getItem("emma_admin_had_session") === "1";
+        if (hadSession || lower.includes("invalid or expired") || lower.includes("unlock required")) {
+          setSessionNotice("Session timed out. Please sign in again.");
+          if (typeof window !== "undefined") {
+            sessionStorage.removeItem("emma_admin_had_session");
+          }
+        }
+        setOverview(null);
         setNeedsLogin(true);
-        setNeedsUnlock(false);
-        setError("");
-      } else if (lower.includes("unlock required")) {
-        setNeedsLogin(false);
-        setNeedsUnlock(true);
         setError("");
       } else {
         setError(msg);
@@ -68,6 +79,7 @@ export default function AdminDashboardPage() {
   async function handleAdminLogin(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    setSessionNotice("");
     setLoginStatus("loading");
     try {
       await api.adminLogin(loginEmail.trim(), loginPassword);
@@ -84,27 +96,21 @@ export default function AdminDashboardPage() {
     }
   }
 
-  async function handleAdminLogout() {
-    await api.adminLogout();
+  async function handleAdminLogout(notice = "") {
+    if (typeof window !== "undefined") {
+      sessionStorage.removeItem("emma_admin_had_session");
+    }
+    try {
+      await api.adminLogout();
+    } catch {
+      // ignore logout error if session already expired
+    }
     setOverview(null);
     setUsers([]);
     setLogs([]);
+    setSessionNotice(notice);
     setNeedsLogin(true);
-    setNeedsUnlock(false);
     setError("");
-  }
-
-  async function handleUnlock(e: React.FormEvent) {
-    e.preventDefault();
-    setError("");
-    try {
-      await api.adminUnlock(unlockPassword);
-      setUnlockPassword("");
-      setNeedsUnlock(false);
-      await loadAll();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Invalid admin password.");
-    }
   }
 
   useEffect(() => {
@@ -161,6 +167,14 @@ export default function AdminDashboardPage() {
             <h1 className="text-lg font-semibold tracking-tight text-black">EMMA Admin Portal</h1>
             <p className="mt-1 text-xs text-neutral-500">Sign in with your administrator credentials</p>
           </div>
+          {sessionNotice && (
+            <p
+              role="status"
+              className="rounded-lg border border-neutral-200 bg-neutral-100 px-3 py-2 text-center text-[11px] font-medium text-neutral-800"
+            >
+              {sessionNotice}
+            </p>
+          )}
           <div className="space-y-1">
             <label htmlFor="admin-email" className="block text-xs font-medium text-black">
               Email
@@ -219,48 +233,6 @@ export default function AdminDashboardPage() {
                   ? "Signed in"
                   : "Sign in to Admin Portal"}
             </span>
-          </button>
-        </form>
-      </main>
-    );
-  }
-
-  if (needsUnlock && !overview) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-white p-6">
-        <form
-          onSubmit={handleUnlock}
-          className="animate-fade-up w-full max-w-[340px] space-y-4 rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm"
-        >
-          <div className="text-center">
-            <EmmaLogo size={34} className="mx-auto mb-3" />
-            <h1 className="text-lg font-semibold text-black">Admin Unlock</h1>
-            <p className="mt-1 text-xs text-neutral-500">Enter your dedicated admin panel password.</p>
-          </div>
-          <div className="relative">
-            <input
-              type={showUnlockPassword ? "text" : "password"}
-              required
-              placeholder="Admin password"
-              value={unlockPassword}
-              onChange={(e) => setUnlockPassword(e.target.value)}
-              className="w-full rounded-lg border border-neutral-200 px-3 py-2 pr-9 text-xs text-black outline-none focus:border-black"
-            />
-            <button
-              type="button"
-              onClick={() => setShowUnlockPassword((v) => !v)}
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-neutral-400 transition hover:text-black"
-              aria-label={showUnlockPassword ? "Hide password" : "Show password"}
-            >
-              {showUnlockPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-            </button>
-          </div>
-          {error && <p className="rounded-lg bg-neutral-100 px-3 py-2 text-[11px] text-black">{error}</p>}
-          <button
-            type="submit"
-            className="press w-full rounded-lg bg-black py-2 text-xs font-medium text-white hover:bg-neutral-800"
-          >
-            Unlock Admin Panel
           </button>
         </form>
       </main>
@@ -327,7 +299,7 @@ export default function AdminDashboardPage() {
           </button>
           <button
             type="button"
-            onClick={handleAdminLogout}
+            onClick={() => handleAdminLogout()}
             className="press inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 font-medium text-white hover:bg-red-700"
           >
             <LogOut className="h-3.5 w-3.5" /> Logout
@@ -551,7 +523,7 @@ export default function AdminDashboardPage() {
         timeoutMinutes={15}
         warningMinutes={2}
         label="admin session"
-        onTimeout={handleAdminLogout}
+        onTimeout={() => handleAdminLogout("Session timed out. Please sign in again.")}
       />
     </div>
   );
