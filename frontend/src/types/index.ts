@@ -115,12 +115,16 @@ export interface ChartSpec {
   type:
     | "bar"
     | "horizontal_bar"
+    | "grouped_bar"
+    | "stacked_bar"
+    | "stacked_bar_100"
     | "lollipop"
     | "dot_plot"
     | "pareto"
     | "line"
     | "area"
     | "step"
+    | "moving_avg"
     | "pie"
     | "donut"
     | "polar_bar"
@@ -130,17 +134,21 @@ export interface ChartSpec {
     | "treemap"
     | "sunburst"
     | "waterfall"
+    | "sankey"
     | "scatter"
     | "bubble"
     | "histogram"
     | "cumulative_histogram"
     | "ecdf"
+    | "density_kde"
     | "boxplot"
     | "heatmap"
+    | "correlation_matrix"
     | "parallel";
   title: string;
   x: string;
   y: string;
+  groupBy?: string;
   data: Record<string, unknown>[];
 }
 

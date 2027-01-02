@@ -42,6 +42,175 @@ function buildOption(spec: ChartSpec, activeType: ChartSpec["type"], isDark: boo
   const baseTitle = { text: spec.title, left: "center" as const, textStyle: { fontSize: 14, fontWeight: 600, color: fg } };
   const baseTooltip = { backgroundColor: tooltipBg, borderColor: tooltipBorder, textStyle: { color: fg } };
 
+  if (activeType === "correlation_matrix") {
+    const labels = Array.from(new Set(spec.data.flatMap((d) => [String(d.col_a ?? ""), String(d.col_b ?? "")]).filter(Boolean)));
+    const idxMap = new Map(labels.map((l, i) => [l, i]));
+    const matrix: [number, number, number][] = [];
+    labels.forEach((_l, i) => matrix.push([i, i, 1]));
+    spec.data.forEach((d) => {
+      const a = idxMap.get(String(d.col_a ?? ""));
+      const b = idxMap.get(String(d.col_b ?? ""));
+      const r = Number(Number(d.r ?? d.pearson_r ?? 0).toFixed(2));
+      if (a !== undefined && b !== undefined) {
+        matrix.push([a, b, r], [b, a, r]);
+      }
+    });
+    return {
+      backgroundColor: "transparent",
+      title: baseTitle,
+      tooltip: { ...baseTooltip, position: "top", formatter: (p: any) => `${labels[p.value[0]]} × ${labels[p.value[1]]}: r = ${p.value[2]}` },
+      grid: { left: 88, right: 24, top: 52, bottom: 88, containLabel: true },
+      xAxis: { type: "category", data: labels, axisLabel: { rotate: 28, color: muted, fontSize: 10 } },
+      yAxis: { type: "category", data: labels, axisLabel: { color: muted, fontSize: 10 } },
+      visualMap: { min: -1, max: 1, calculable: true, orient: "horizontal", left: "center", bottom: 4, inRange: { color: ["#EF4444", "#F5F5F5", "#2563EB"] }, textStyle: { color: muted, fontSize: 10 } },
+      series: [{ type: "heatmap", data: matrix, label: { show: labels.length <= 8, color: "#0a0a0a", fontSize: 10 } }],
+    };
+  }
+
+  if (activeType === "sankey" && spec.groupBy) {
+    const nodeNames = Array.from(new Set(spec.data.flatMap((d) => [shortLabel(d[spec.x]), shortLabel(d[spec.groupBy!])])));
+    const links = spec.data
+      .map((d) => ({
+        source: shortLabel(d[spec.x]),
+        target: shortLabel(d[spec.groupBy!]),
+        value: Math.max(0.01, Number(d[spec.y]) || 0),
+      }))
+      .filter((l) => l.source !== l.target);
+    return {
+      backgroundColor: "transparent",
+      color: CHART_PALETTE,
+      title: baseTitle,
+      tooltip: { ...baseTooltip, trigger: "item" },
+      series: [
+        {
+          type: "sankey",
+          top: 48,
+          bottom: 20,
+          left: 16,
+          right: 120,
+          emphasis: { focus: "adjacency" },
+          lineStyle: { color: "gradient", curveness: 0.5, opacity: 0.5 },
+          label: { color: fg, fontSize: 11 },
+          data: nodeNames.map((name, i) => ({ name, itemStyle: { color: CHART_PALETTE[i % CHART_PALETTE.length] } })),
+          links,
+        },
+      ],
+    };
+  }
+
+  if ((activeType === "grouped_bar" || activeType === "stacked_bar" || activeType === "stacked_bar_100") && spec.groupBy) {
+    const xCats = Array.from(new Set(spec.data.map((d) => shortLabel(d[spec.x]))));
+    const gCats = Array.from(new Set(spec.data.map((d) => shortLabel(d[spec.groupBy!]))));
+    const map = new Map<string, number>();
+    spec.data.forEach((d) => {
+      const k = `${shortLabel(d[spec.x])}|||${shortLabel(d[spec.groupBy!])}`;
+      map.set(k, (map.get(k) || 0) + (Number(d[spec.y]) || 0));
+    });
+    const colTotals = xCats.map((xc) => gCats.reduce((sum, gc) => sum + (map.get(`${xc}|||${gc}`) || 0), 0) || 1);
+    const isStacked = activeType !== "grouped_bar";
+    const is100 = activeType === "stacked_bar_100";
+    return {
+      backgroundColor: "transparent",
+      color: CHART_PALETTE,
+      title: baseTitle,
+      tooltip: { ...baseTooltip, trigger: "axis" },
+      legend: { bottom: 0, type: "scroll", textStyle: { color: muted, fontSize: 11 } },
+      grid: { left: 56, right: 24, top: 52, bottom: 72, containLabel: true },
+      xAxis: { type: "category", data: xCats, axisLabel: { rotate: xCats.length > 6 ? 26 : 0, color: muted, fontSize: 11 } },
+      yAxis: { type: "value", max: is100 ? 100 : undefined, axisLabel: { color: muted, formatter: is100 ? "{value}%" : "{value}" }, splitLine: { lineStyle: { color: split } } },
+      series: gCats.map((gc, i) => ({
+        name: gc,
+        type: "bar" as const,
+        stack: isStacked ? "grp" : undefined,
+        itemStyle: { color: CHART_PALETTE[i % CHART_PALETTE.length], borderRadius: isStacked ? 0 : [5, 5, 0, 0] },
+        data: xCats.map((xc, xi) => {
+          const raw = map.get(`${xc}|||${gc}`) || 0;
+          return is100 ? Number(((raw / colTotals[xi]) * 100).toFixed(1)) : Number(raw.toFixed(2));
+        }),
+      })),
+    };
+  }
+
+  if (activeType === "moving_avg") {
+    const win = 3;
+    const ma = values.map((_v, i) => {
+      const start = Math.max(0, i - win + 1);
+      const slice = values.slice(start, i + 1);
+      return Number((slice.reduce((a, b) => a + b, 0) / slice.length).toFixed(2));
+    });
+    const upper = values.map((_v, i) => {
+      const start = Math.max(0, i - win + 1);
+      const slice = values.slice(start, i + 1);
+      const avg = slice.reduce((a, b) => a + b, 0) / slice.length;
+      const sd = Math.sqrt(slice.reduce((a, b) => a + (b - avg) ** 2, 0) / slice.length);
+      return Number((avg + sd).toFixed(2));
+    });
+    const lower = values.map((_v, i) => {
+      const start = Math.max(0, i - win + 1);
+      const slice = values.slice(start, i + 1);
+      const avg = slice.reduce((a, b) => a + b, 0) / slice.length;
+      const sd = Math.sqrt(slice.reduce((a, b) => a + (b - avg) ** 2, 0) / slice.length);
+      return Number(Math.max(0, avg - sd).toFixed(2));
+    });
+    return {
+      backgroundColor: "transparent",
+      title: baseTitle,
+      tooltip: { ...baseTooltip, trigger: "axis" },
+      legend: { bottom: 0, textStyle: { color: muted, fontSize: 11 } },
+      grid: { left: 56, right: 24, top: 52, bottom: 72, containLabel: true },
+      xAxis: { type: "category", data: categories, axisLabel: { rotate: categories.length > 6 ? 26 : 0, color: muted, fontSize: 11 } },
+      yAxis: { type: "value", axisLabel: { color: muted }, splitLine: { lineStyle: { color: split } } },
+      series: [
+        { name: spec.y, type: "line", data: values, lineStyle: { color: "#94A3B8", width: 1.5 }, itemStyle: { color: "#94A3B8" } },
+        { name: "3-pt Moving Avg", type: "line", smooth: true, data: ma, lineStyle: { color: "#2563EB", width: 2.5 }, itemStyle: { color: "#2563EB" } },
+        { name: "Upper Band", type: "line", smooth: true, symbol: "none", data: upper, lineStyle: { color: "#10B981", type: "dashed", width: 1.2 } },
+        { name: "Lower Band", type: "line", smooth: true, symbol: "none", data: lower, lineStyle: { color: "#F59E0B", type: "dashed", width: 1.2 } },
+      ],
+    };
+  }
+
+  if (activeType === "density_kde") {
+    const nums = values.filter((n) => Number.isFinite(n));
+    const minN = Math.min(...nums);
+    const maxN = Math.max(...nums);
+    const range = maxN - minN || 1;
+    const bw = range / 8;
+    const steps = 28;
+    const xs: string[] = [];
+    const ys: number[] = [];
+    for (let s = 0; s <= steps; s++) {
+      const xVal = minN + (range * s) / steps;
+      const density =
+        nums.reduce((acc, v) => acc + Math.exp(-0.5 * ((xVal - v) / bw) ** 2), 0) /
+        (nums.length * bw * Math.sqrt(2 * Math.PI));
+      xs.push(xVal >= 1000 ? xVal.toFixed(0) : xVal.toFixed(2));
+      ys.push(Number(density.toFixed(5)));
+    }
+    return {
+      backgroundColor: "transparent",
+      title: baseTitle,
+      tooltip: { ...baseTooltip, trigger: "axis" },
+      grid: { left: 56, right: 24, top: 52, bottom: 52, containLabel: true },
+      xAxis: { type: "category", data: xs, axisLabel: { color: muted, fontSize: 10, interval: 4 } },
+      yAxis: { type: "value", name: "Density", axisLabel: { color: muted, fontSize: 10 }, splitLine: { lineStyle: { color: split } } },
+      series: [
+        {
+          type: "line",
+          smooth: true,
+          symbol: "none",
+          data: ys,
+          lineStyle: { color: "#8B5CF6", width: 2.5 },
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: "rgba(139, 92, 246, 0.35)" },
+              { offset: 1, color: "rgba(139, 92, 246, 0.03)" },
+            ]),
+          },
+        },
+      ],
+    };
+  }
+
   if (activeType === "pie" || activeType === "donut") {
     return {
       backgroundColor: "transparent",

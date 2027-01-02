@@ -25,6 +25,7 @@ function qIdent(name: string): string {
 export default function VisualizationStudio({ datasetId, columns }: Props) {
   const numericCols = useMemo(() => columns.filter((c) => classifyColumnType(c.type, c.name) === "numeric"), [columns]);
   const [xCol, setXCol] = useState(columns[0]?.name || "");
+  const [groupCol, setGroupCol] = useState("");
   const [yCol, setYCol] = useState(numericCols[0]?.name || "__count__");
   const [agg, setAgg] = useState<"SUM" | "AVG" | "COUNT" | "MIN" | "MAX">("SUM");
   const [chartType, setChartType] = useState<ChartSpec["type"]>("bar");
@@ -50,6 +51,58 @@ export default function VisualizationStudio({ datasetId, columns }: Props) {
       let specX = "x_val";
       let specY = "y_val";
       let title = "";
+
+      if (chartType === "correlation_matrix") {
+        const eda = await api.runEda(datasetId);
+        if (!eda.correlations.length) {
+          setError("At least 2 numeric columns with variance are needed for a Correlation Matrix.");
+          setChartSpec(null);
+        } else {
+          setChartSpec({
+            type: "correlation_matrix",
+            title: "Pearson Correlation Matrix",
+            x: "col_a",
+            y: "r",
+            data: eda.correlations as unknown as Record<string, unknown>[],
+          });
+        }
+        setBusy(false);
+        return;
+      }
+
+      const needsGroup =
+        chartType === "sankey" ||
+        chartType === "grouped_bar" ||
+        chartType === "stacked_bar" ||
+        chartType === "stacked_bar_100";
+
+      if (needsGroup) {
+        if (!groupCol || groupCol === xCol) {
+          setError("Select a different 'Group / Target' column for Grouped, Stacked, or Sankey charts.");
+          setBusy(false);
+          return;
+        }
+        const qg = qIdent(groupCol);
+        const metricExpr =
+          yCol === "__count__" || agg === "COUNT" ? "COUNT(*)" : `ROUND(${agg}(${qIdent(yCol)}), 2)`;
+        sql = `SELECT COALESCE(CAST(${qx} AS VARCHAR), 'Unknown') AS x_val, COALESCE(CAST(${qg} AS VARCHAR), 'Unknown') AS grp_val, ${metricExpr} AS y_val FROM data GROUP BY 1, 2 ORDER BY 3 DESC LIMIT ${Math.min(limit * 4, 80)}`;
+        const res = await api.runSql(datasetId, sql);
+        if (!res.rows.length) {
+          setError("Query returned no rows for the selected columns.");
+          setChartSpec(null);
+        } else {
+          setChartSpec({
+            type: chartType,
+            title: chartType === "sankey" ? `${xCol} → ${groupCol}` : `${agg} of ${yCol === "__count__" ? "Rows" : yCol} by ${xCol} & ${groupCol}`,
+            x: "x_val",
+            y: "y_val",
+            groupBy: "grp_val",
+            data: res.rows,
+          });
+        }
+        setBusy(false);
+        return;
+      }
 
       if (chartType === "scatter" || chartType === "bubble" || chartType === "parallel") {
         if (yCol === "__count__" || yKind !== "numeric") {
@@ -96,9 +149,9 @@ export default function VisualizationStudio({ datasetId, columns }: Props) {
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
         <label className="space-y-1 text-xs">
-          <span className="font-medium text-neutral-600">X Axis / Category</span>
+          <span className="font-medium text-neutral-600">X Axis / Source</span>
           <select
             value={xCol}
             onChange={(e) => setXCol(e.target.value)}
@@ -107,6 +160,22 @@ export default function VisualizationStudio({ datasetId, columns }: Props) {
             {columns.map((c) => (
               <option key={c.name} value={c.name}>
                 {c.name} ({c.type})
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="space-y-1 text-xs">
+          <span className="font-medium text-neutral-600">Group / Target</span>
+          <select
+            value={groupCol}
+            onChange={(e) => setGroupCol(e.target.value)}
+            className="w-full rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-black outline-none focus:border-black"
+          >
+            <option value="">None (single series)</option>
+            {columns.map((c) => (
+              <option key={c.name} value={c.name}>
+                {c.name}
               </option>
             ))}
           </select>
