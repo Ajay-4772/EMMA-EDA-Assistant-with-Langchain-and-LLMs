@@ -10,13 +10,63 @@ Combines:
 """
 
 import json
+import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, ValidationError
 
 from app.db.models import Dataset, Workspace
 from app.engines.duckdb_engine import QueryResult, QuerySafetyError, execute_sandboxed_query
+from app.engines.sql_validator import validate_sql_ast
 from app.llm.router import LLMRouterError, generate_json
+
+
+class ChartSpecModel(BaseModel):
+    type: Literal["bar", "line", "scatter", "pie", "histogram"]
+    title: str = ""
+    x: str = ""
+    y: str = ""
+
+
+class ContextAnswerPlan(BaseModel):
+    answer: str
+    assumptions: list[str] = Field(default_factory=list)
+    followups: list[str] = Field(default_factory=list)
+
+
+class DatasetAnalysisPlan(BaseModel):
+    sql: str
+    answer: str = ""
+    chart_spec: ChartSpecModel | None = None
+    assumptions: list[str] = Field(default_factory=list)
+    followups: list[str] = Field(default_factory=list)
+
+
+def _validate_plan_dict(raw: dict[str, Any], *, require_sql: bool) -> DatasetAnalysisPlan | ContextAnswerPlan:
+    # Drop malformed chart_spec safely rather than failing a valid verified SQL answer
+    cleaned = dict(raw)
+    if require_sql and cleaned.get("chart_spec") is not None:
+        try:
+            ChartSpecModel.model_validate(cleaned["chart_spec"])
+        except ValidationError:
+            cleaned["chart_spec"] = None
+    for key in ("assumptions", "followups"):
+        val = cleaned.get(key)
+        if not isinstance(val, list):
+            cleaned[key] = []
+        else:
+            cleaned[key] = [str(item)[:300] for item in val if item is not None][:5]
+    try:
+        return (
+            DatasetAnalysisPlan.model_validate(cleaned)
+            if require_sql
+            else ContextAnswerPlan.model_validate(cleaned)
+        )
+    except ValidationError as exc:
+        raise LLMRouterError(f"LLM returned an invalid response schema: {exc.errors()[0]['msg']}") from exc
 
 
 @dataclass
@@ -58,9 +108,10 @@ Return JSON:
   "followups": ["high-value next question 1", "high-value next question 2"]
 }}
 """
-        plan, provider, model = generate_json(prompt, SYSTEM_PROMPT)
+        raw_plan, provider, model = generate_json(prompt, SYSTEM_PROMPT)
+        plan_obj = _validate_plan_dict(raw_plan, require_sql=False)
         return AnalysisOutput(
-            answer=str(plan.get("answer", "")),
+            answer=plan_obj.answer,
             table=None,
             chart=None,
             proof={
@@ -68,13 +119,15 @@ Return JSON:
                 "sql": None,
                 "row_count": 0,
                 "truncated": False,
+                "exact": False,
                 "warnings": ["No dataset attached — response is based on workspace context only."],
-                "assumptions": plan.get("assumptions", []),
+                "assumptions": plan_obj.assumptions,
                 "provider": provider,
                 "model": model,
                 "mode": normalized_mode,
+                "executed_at": datetime.now(timezone.utc).isoformat(),
             },
-            followups=[str(f) for f in plan.get("followups", [])[:3]],
+            followups=plan_obj.followups[:3],
         )
 
     profile = json.loads(dataset.profile_json or "{}")
@@ -120,8 +173,10 @@ Instructions:
   "followups": ["next question 1", "next question 2", "next question 3"]
 }}
 """
-    plan, provider, model = generate_json(plan_prompt, SYSTEM_PROMPT)
-    sql = str(plan.get("sql") or "").strip()
+    raw_plan, provider, model = generate_json(plan_prompt, SYSTEM_PROMPT)
+    plan_obj = _validate_plan_dict(raw_plan, require_sql=True)
+    assert isinstance(plan_obj, DatasetAnalysisPlan)
+    sql = plan_obj.sql.strip()
     if not sql:
         raise LLMRouterError("LLM did not generate a SQL query for the dataset.")
 
@@ -133,7 +188,8 @@ Instructions:
     if high_null_cols:
         warnings.append(f"High missingness (>=10%) in: {', '.join(high_null_cols[:4])}.")
 
-    # Execute sandboxed DuckDB query with 1 self-repair pass on error
+    # Execute sandboxed DuckDB query with 1 self-repair pass (re-validated via SQLGlot AST!)
+    started = time.perf_counter()
     try:
         qres = execute_sandboxed_query(file_path, sql)
     except (QuerySafetyError, Exception) as first_err:
@@ -149,16 +205,27 @@ Previous SQL:
 Fix the SQL so it is a valid read-only DuckDB SELECT/WITH query against `data`.
 Return the same JSON format.
 """
-        plan, provider, model = generate_json(repair_prompt, SYSTEM_PROMPT)
-        sql = str(plan.get("sql") or "").strip()
+        raw_plan, provider, model = generate_json(repair_prompt, SYSTEM_PROMPT)
+        plan_obj = _validate_plan_dict(raw_plan, require_sql=True)
+        assert isinstance(plan_obj, DatasetAnalysisPlan)
+        sql = plan_obj.sql.strip()
         qres = execute_sandboxed_query(file_path, sql)
         warnings.append("Query was auto-repaired after an initial SQL error.")
 
+    execution_ms = round((time.perf_counter() - started) * 1000, 2)
     if qres.truncated:
         warnings.append(f"Result truncated to top {qres.row_count} rows.")
 
-    chart = _build_chart_spec(qres, plan.get("chart_spec"))
-    answer = _compose_answer(plan.get("answer", ""), qres, normalized_mode)
+    # Extract lineage columns from the actual executed SQL
+    lineage_cols: list[str] = []
+    try:
+        lineage_cols = validate_sql_ast(qres.sql, dialect="duckdb", allowed_tables={"data"}, block_qualified_tables=True).columns
+    except Exception:
+        lineage_cols = []
+
+    raw_chart = plan_obj.chart_spec.model_dump() if plan_obj.chart_spec else None
+    chart = _build_chart_spec(qres, raw_chart)
+    answer = _compose_answer(plan_obj.answer, qres, normalized_mode)
 
     return AnalysisOutput(
         answer=answer,
@@ -166,17 +233,23 @@ Return the same JSON format.
         chart=chart,
         proof={
             "source": f"duckdb:{dataset.name}",
+            "dataset_id": dataset.id,
+            "dataset_sha256": dataset.sha256 or None,
             "sql": qres.sql,
             "row_count": qres.row_count,
             "total_dataset_rows": profile.get("row_count", 0),
             "truncated": qres.truncated,
+            "exact": not qres.truncated,
+            "execution_ms": execution_ms,
+            "executed_at": datetime.now(timezone.utc).isoformat(),
+            "referenced_columns": lineage_cols,
             "warnings": warnings,
-            "assumptions": [str(a) for a in plan.get("assumptions", [])],
+            "assumptions": plan_obj.assumptions,
             "provider": provider,
             "model": model,
             "mode": normalized_mode,
         },
-        followups=[str(f) for f in plan.get("followups", [])[:3]],
+        followups=plan_obj.followups[:3],
     )
 
 

@@ -10,6 +10,7 @@ from app.core.audit import record_audit
 from app.core.security import get_current_user
 from app.db.connection import get_db
 from app.db.models import Chat, Dataset, Message, User, Workspace, utcnow
+from app.engines.duckdb_engine import QuerySafetyError
 from app.llm.router import LLMRouterError, provider_status
 from app.services.analyst import run_analysis
 
@@ -162,8 +163,10 @@ def send_message(
         output = run_analysis(question=question, mode=payload.mode, workspace=ws, dataset=dataset)
     except LLMRouterError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except QuerySafetyError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Analysis could not be completed: {exc}") from exc
+        raise HTTPException(status_code=400, detail="Analysis could not be completed. Please rephrase or check dataset columns.") from exc
 
     assistant_msg = Message(
         chat_id=chat.id,
@@ -204,7 +207,13 @@ def export_decision_memo(
     if not chat:
         raise HTTPException(status_code=404, detail="Chat not found.")
     ws = db.query(Workspace).filter(Workspace.id == chat.workspace_id, Workspace.owner_id == current_user.id).first()
-    dataset = db.get(Dataset, chat.dataset_id) if chat.dataset_id else None
+    dataset = (
+        db.query(Dataset)
+        .filter(Dataset.id == chat.dataset_id, Dataset.owner_id == current_user.id)
+        .first()
+        if chat.dataset_id
+        else None
+    )
     msgs = (
         db.query(Message)
         .filter(Message.chat_id == chat.id, Message.owner_id == current_user.id)

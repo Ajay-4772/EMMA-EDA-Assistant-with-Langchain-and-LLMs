@@ -217,5 +217,6 @@ def me(current_user: User = Depends(get_current_user)) -> dict:
 
 @router.get("/audit/verify")
 def verify_audit(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
-    """Verify integrity of the append-only SHA-256 hash-chained audit log."""
-    return verify_audit_chain(db)
+    """Verify integrity of the append-only SHA-256 hash-chained audit log (non-sensitive summary for users)."""
+    status_data = verify_audit_chain(db)
+    return {"valid": bool(status_data.get("valid")), "checked": int(status_data.get("checked", 0))}
