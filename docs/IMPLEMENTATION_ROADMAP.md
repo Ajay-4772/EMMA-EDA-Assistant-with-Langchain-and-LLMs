@@ -7,8 +7,8 @@ Work proceeds incrementally; each phase is verified with targeted and regression
 |---|---|---|---|---|
 | **0** | Repository Discovery & Baseline Audit | Audit docs, baseline pytest / tsc / build / Docker inventory | Critical | **Done** |
 | **1** | DuckDB Engine Hardening | Configurable memory/threads/timeout/concurrency limits, query cancellation (`interrupt()`), disk-backed temp DuckDB execution (`enable_external_access = false`), magic-byte/content upload validation, path traversal sanitization, sanitized HTTP errors, structured logging | High | **Done** |
-| **2** | SQL Security & AST Validation | Replace regex-only guard with **SQLGlot** AST parser, strict table/function/expression allowlist, system catalog block, adversarial SQL test suite | Critical | Planned |
-| **3** | Audit Log Integrity | Canonical JSON hashing, timestamp/workspace fields, concurrency lock, signed checkpoint support, full tamper test suite | High | Planned |
+| **2** | SQL Security & AST Validation | **SQLGlot** AST parser (`sql_validator.py`), strict table/function/expression allowlist, system catalog block, CTE lineage extraction, 39 adversarial SQL tests | Critical | **Done** |
+| **3** | Audit Log Integrity | Canonical JSON v2 hashing (v1 backward-compat), process-level write lock, sensitive-key redaction, HMAC-signed checkpoints & tamper/concurrency tests | High | **Done** |
 | **4** | LLM Router & AI Reliability | Exponential backoff/retry on retryable errors, provider health tracking, strict Pydantic schemas for LLM JSON output, SQL re-validation after repair | High | Planned |
 | **5** | Data Privacy & Workspace Isolation | Explicit ownership checks everywhere, sanitized error redaction, retention/deletion policy, cross-user/workspace tests | High | Planned |
 | **6** | PostgreSQL Connector Hardening | Schema/table allowlist, strict read-only transaction checks, timeout/row-cap enforcement, credential non-persistence tests | Medium | Planned |

@@ -44,12 +44,13 @@ def test_validate_file_signature_blocks_spoofed_uploads():
 
 def test_duckdb_query_timeout_cancels_slow_query(tmp_path: Path):
     csv_path = tmp_path / "small.csv"
-    csv_path.write_text("id,val\n1,10\n2,20\n", encoding="utf-8", newline="\n")
+    rows = ["id,val"] + [f"{i},{i * 3}" for i in range(600)]
+    csv_path.write_text("\n".join(rows) + "\n", encoding="utf-8", newline="\n")
 
-    # Large cross-join exceeds 1s timeout and triggers conn.interrupt()
+    # Authorized 4-way self-cross-join with expression forces scan > 1s and triggers conn.interrupt()
     slow_sql = (
-        "SELECT COUNT(*) AS c FROM "
-        "range(1, 50000) a CROSS JOIN range(1, 50000) b"
+        "SELECT SUM(a.val * b.val + c.val * d.val) AS c FROM data a "
+        "CROSS JOIN data b CROSS JOIN data c CROSS JOIN data d"
     )
     with pytest.raises(QueryTimeoutError):
         execute_sandboxed_query(csv_path, slow_sql, timeout_seconds=1)

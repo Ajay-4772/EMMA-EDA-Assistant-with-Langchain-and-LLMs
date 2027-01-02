@@ -18,6 +18,7 @@ from typing import Any, Generator
 import duckdb
 
 from app.config import settings
+from app.engines.sql_validator import SQLValidationError, validate_sql_ast
 
 logger = logging.getLogger("emma.duckdb")
 
@@ -198,27 +199,29 @@ def _load_file_into_connection(conn: duckdb.DuckDBPyConnection, file_path: Path,
         raise ValueError(f"Unsupported file format: {suffix}")
 
 
-def validate_readonly_sql(sql: str) -> str:
-    """Ensure SQL is a single read-only SELECT/WITH query with no external access."""
+def validate_readonly_sql(
+    sql: str,
+    *,
+    allowed_tables: set[str] | None = None,
+    dialect: str = "duckdb",
+    block_qualified_tables: bool = False,
+) -> str:
+    """Validate SQL via SQLGlot AST parser (allowlist SELECT/WITH, block DML/DDL/IO/catalogs)."""
     cleaned = sql.strip()
-    # Strip trailing semicolon only
     if cleaned.endswith(";"):
         cleaned = cleaned[:-1].strip()
     if not cleaned:
         raise QuerySafetyError("SQL query is empty.")
-    # Reject SQL comments to prevent keyword obfuscation
-    if "--" in cleaned or "/*" in cleaned or "*/" in cleaned:
-        raise QuerySafetyError("SQL comments are not allowed.")
-    # Single statement only
-    if ";" in cleaned:
-        raise QuerySafetyError("Only a single SQL statement is allowed.")
-    first_word = cleaned.split(None, 1)[0].upper()
-    if first_word not in {"SELECT", "WITH"}:
-        raise QuerySafetyError("Only SELECT or WITH queries are permitted.")
-    match = FORBIDDEN_SQL_PATTERN.search(cleaned)
-    if match:
-        raise QuerySafetyError(f"Forbidden SQL keyword detected: {match.group(1).upper()}.")
-    return cleaned
+    try:
+        validated = validate_sql_ast(
+            cleaned,
+            dialect=dialect,
+            allowed_tables=allowed_tables,
+            block_qualified_tables=block_qualified_tables,
+        )
+    except SQLValidationError as exc:
+        raise QuerySafetyError(str(exc)) from exc
+    return validated.sql
 
 
 def execute_sandboxed_query(
@@ -228,7 +231,12 @@ def execute_sandboxed_query(
     timeout_seconds: int | None = None,
 ) -> QueryResult:
     """Execute a validated read-only SQL query against the dataset in an isolated DuckDB instance."""
-    safe_sql = validate_readonly_sql(sql)
+    safe_sql = validate_readonly_sql(
+        sql,
+        allowed_tables={"data"},
+        dialect="duckdb",
+        block_qualified_tables=True,
+    )
     limit = max(1, int(max_rows or settings.max_result_rows))
     started = time.perf_counter()
 

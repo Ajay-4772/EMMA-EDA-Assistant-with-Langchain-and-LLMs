@@ -158,7 +158,7 @@ class PostgresReadOnlyConnector(DataConnector):
             engine.dispose()
 
     def execute_readonly(self, sql: str, max_rows: int = 200) -> dict[str, Any]:
-        safe_sql = validate_readonly_sql(sql)
+        safe_sql = validate_readonly_sql(sql, dialect="postgres")
         limit = max(1, min(int(max_rows), 500))
         engine = self._make_engine()
         try:

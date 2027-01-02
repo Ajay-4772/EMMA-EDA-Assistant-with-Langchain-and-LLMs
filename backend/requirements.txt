@@ -5,6 +5,7 @@ pydantic>=2.10.0
 SQLAlchemy>=2.0.36
 psycopg2-binary>=2.9.10
 duckdb>=1.2.0
+sqlglot>=25.0.0
 openpyxl>=3.1.5
 httpx>=0.28.0
 google-genai>=1.0.0
