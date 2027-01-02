@@ -112,8 +112,21 @@ def admin_login(payload: AdminLoginRequest, response: Response, db: Session = De
 
 @router.post("/logout")
 def admin_logout(response: Response) -> dict:
-    response.delete_cookie(key=settings.admin_cookie_name, path="/")
-    response.delete_cookie(key="emma_admin_unlock", path="/")
+    samesite = "none" if settings.cookie_secure else "lax"
+    response.delete_cookie(
+        key=settings.admin_cookie_name,
+        path="/",
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite=samesite,
+    )
+    response.delete_cookie(
+        key="emma_admin_unlock",
+        path="/",
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite=samesite,
+    )
     return {"ok": True}
 
 

@@ -206,7 +206,13 @@ def firebase_auth(payload: FirebaseTokenRequest, response: Response, db: Session
 
 @router.post("/logout")
 def logout(response: Response) -> dict:
-    response.delete_cookie(key=settings.cookie_name, path="/")
+    response.delete_cookie(
+        key=settings.cookie_name,
+        path="/",
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="none" if settings.cookie_secure else "lax",
+    )
     return {"ok": True}
 
 
